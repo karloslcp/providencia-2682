@@ -1,0 +1,26 @@
+name = "providencia-2682"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Monthly charges are created at 06:05 UTC on the 1st (00:05 in Guadalajara).
+[triggers]
+crons = ["5 6 1 * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "providencia"
+# Replace with the id printed by `wrangler d1 create providencia` (see docs/deploy.md).
+# Not a secret: it is useless without access to your Cloudflare account.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "RECEIPTS"
+bucket_name = "providencia-receipts"
+
+[vars]
+TIMEZONE = "America/Mexico_City"
+# Cloudflare Access team domain and application audience tag, from the Zero Trust
+# dashboard (docs/deploy.md, step 5). Not secrets, but specific to your account.
+ACCESS_TEAM_DOMAIN = "https://YOUR-TEAM.cloudflareaccess.com"
+ACCESS_AUD = "REPLACE_WITH_APPLICATION_AUD_TAG"

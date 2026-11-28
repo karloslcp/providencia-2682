@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+dist/
+coverage/
+
+# Local secrets and real data: never commit
+.dev.vars
+.env
+data/
+*.xlsx
+*.csv
