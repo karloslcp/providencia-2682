@@ -43,35 +43,47 @@ export const CLIENT_JS = `
     });
     render();
 
-    var input = gasto.archivos;
-    var info = document.getElementById("archivos-info");
-    var shrink = function (file) {
-      return new Promise(function (resolve) {
-        if (!/^image\\//.test(file.type) || file.size < 400000 || !window.createImageBitmap) return resolve(file);
-        createImageBitmap(file).then(function (img) {
-          var scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-          var c = document.createElement("canvas");
-          c.width = Math.round(img.width * scale);
-          c.height = Math.round(img.height * scale);
-          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-          c.toBlob(function (blob) {
-            if (!blob || blob.size >= file.size) return resolve(file);
-            resolve(new File([blob], file.name.replace(/\\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }));
-          }, "image/jpeg", 0.8);
-        }, function () { resolve(file); });
-      });
-    };
+  }
+
+  // Shrink photos before upload, on every receipt field.
+  var shrink = function (file) {
+    return new Promise(function (resolve) {
+      if (!/^image\\//.test(file.type) || file.size < 400000 || !window.createImageBitmap) return resolve(file);
+      createImageBitmap(file).then(function (img) {
+        var scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(function (blob) {
+          if (!blob || blob.size >= file.size) return resolve(file);
+          resolve(new File([blob], file.name.replace(/\\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }));
+        }, "image/jpeg", 0.8);
+      }, function () { resolve(file); });
+    });
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('input[type="file"]'), function (input) {
+    var info = input.form && input.form.querySelector(".archivos-info");
     input.addEventListener("change", function () {
       var files = Array.prototype.slice.call(input.files);
       if (!files.length || !window.DataTransfer) return;
-      info.textContent = "Preparando " + files.length + " archivo(s)…";
+      if (info) info.textContent = "Preparando " + files.length + " archivo(s)…";
       Promise.all(files.map(shrink)).then(function (out) {
         var dt = new DataTransfer();
         out.forEach(function (f) { dt.items.add(f); });
         input.files = dt.files;
-        info.textContent = out.map(function (f) { return f.name + " (" + Math.max(1, Math.round(f.size / 1000)) + " KB)"; }).join(", ");
+        if (info) info.textContent = out.map(function (f) { return f.name + " (" + Math.max(1, Math.round(f.size / 1000)) + " KB)"; }).join(", ");
       });
     });
+  });
+
+  // Fees: the apartment only matters for a one-apartment change.
+  var cuota = document.getElementById("cuota");
+  if (cuota) {
+    var depto = document.getElementById("cuota-depto");
+    var toggle = function () { depto.hidden = cuota.tipo.value !== "depto"; };
+    Array.prototype.forEach.call(cuota.tipo, function (r) { r.addEventListener("change", toggle); });
+    toggle();
   }
 })();
 `;

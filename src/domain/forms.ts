@@ -1,4 +1,5 @@
-import { assertIsoDate, type IsoDate } from "./dates";
+import { addMonthsToPeriod, assertIsoDate, assertPeriod, type IsoDate, type Period } from "./dates";
+import type { FeeChange } from "./fees";
 import { parseCents, type Cents } from "./money";
 
 /** A problem with what someone typed, in words they can act on. */
@@ -124,5 +125,135 @@ export function checkFiles(files: { size: number; type: string }[]): void {
   for (const f of files) {
     if (!(f.type in FILE_TYPES)) throw new FormError("Solo se aceptan fotos (JPG, PNG, WEBP, HEIC) o PDF.");
     if (f.size > MAX_FILE_BYTES) throw new FormError("Cada archivo puede pesar hasta 10 MB.");
+  }
+}
+
+// ------------------------------------------------------ recurring bills
+
+/** Paying one occurrence of a recurring bill. */
+export interface OccurrenceInput {
+  dueOn: IsoDate;
+  spentOn: IsoDate;
+  amountCents: Cents;
+  method: "cash" | "transfer";
+}
+
+/**
+ * The form carries the due date it was shown for, so a stale page (someone
+ * else already paid it, or a double tap) can't pay the next one by mistake.
+ * With an expected amount, an empty field means "the usual".
+ */
+export function validateOccurrence(
+  form: Record<string, string>,
+  ctx: { nextDueOn: IsoDate; expected: Cents | null; today: IsoDate; earliest: IsoDate },
+): OccurrenceInput {
+  if (form.vence !== ctx.nextDueOn) throw new FormError("Ese pago ya se había registrado. Revisa la lista de nuevo.");
+  const empty = !(form.monto ?? "").trim();
+  if (empty && ctx.expected === null) throw new FormError("Escribe cuánto se pagó.");
+  const amountCents = empty && ctx.expected !== null ? ctx.expected : amount(form.monto, "el monto");
+  return {
+    dueOn: ctx.nextDueOn,
+    spentOn: date(form.fecha || ctx.today, ctx.today, ctx.earliest),
+    amountCents,
+    method: method(form.metodo),
+  };
+}
+
+export interface RecurringInput {
+  title: string;
+  categoryId: number;
+  payeeId: number;
+  publicDescription: string;
+  amountCents: Cents | null;
+  every: number;
+  unit: "week" | "month";
+  nextDueOn: IsoDate;
+  remindDaysBefore: number;
+  active: boolean;
+}
+
+export function validateRecurring(
+  form: Record<string, string>,
+  ctx: { categoryIds: number[]; payeeIds: number[]; today: IsoDate },
+): RecurringInput {
+  const title = text(form.titulo, 80);
+  if (title.length < 3) throw new FormError("Escribe un nombre para el pago, por ejemplo “Recibo de agua”.");
+  const categoryId = Number(form.categoria);
+  if (!ctx.categoryIds.includes(categoryId)) throw new FormError("Elige la categoría.");
+  const payeeId = Number(form.beneficiario);
+  if (!ctx.payeeIds.includes(payeeId)) throw new FormError("Elige a quién se le paga.");
+  const publicDescription = text(form.descripcion, 120);
+  if (publicDescription.length < 3) throw new FormError("Escribe la descripción pública; todos la verán.");
+
+  const every = Number(form.cada);
+  if (!Number.isInteger(every) || every < 1 || every > 12) throw new FormError("La frecuencia debe ser de 1 a 12.");
+  const unit = form.unidad;
+  if (unit !== "week" && unit !== "month") throw new FormError("Elige semanas o meses.");
+
+  let nextDueOn: IsoDate;
+  try {
+    nextDueOn = assertIsoDate((form.proximo ?? "").trim());
+  } catch {
+    throw new FormError("Elige la fecha del próximo pago.");
+  }
+  if (nextDueOn > addYear(ctx.today)) throw new FormError("El próximo pago debe ser dentro del próximo año.");
+
+  const remind = Number(form.aviso);
+  if (!Number.isInteger(remind) || remind < 0 || remind > 30) throw new FormError("El aviso debe ser de 0 a 30 días antes.");
+
+  return {
+    title,
+    categoryId,
+    payeeId,
+    publicDescription,
+    amountCents: form.monto_tipo === "fijo" ? amount(form.monto, "el monto") : null,
+    every,
+    unit,
+    nextDueOn,
+    remindDaysBefore: remind,
+    active: form.activo !== "0",
+  };
+}
+
+const addYear = (d: IsoDate) => `${Number(d.slice(0, 4)) + 1}${d.slice(4)}`;
+
+// ---------------------------------------------------------------- fees
+
+/** The three ways to change fees, from what the fees form sent. */
+export function validateFeeChange(
+  form: Record<string, string>,
+  ctx: { apartmentIds: number[]; currentPeriod: Period },
+): FeeChange {
+  const from = (form.desde ?? "").trim();
+  try {
+    assertPeriod(from);
+  } catch {
+    throw new FormError("Elige desde qué mes aplica.");
+  }
+  if (from < ctx.currentPeriod) throw new FormError("Un cambio de cuota no puede aplicar a meses pasados.");
+  if (from > addMonthsToPeriod(ctx.currentPeriod, 12)) throw new FormError("Elige un mes dentro del próximo año.");
+
+  let amountCents: Cents;
+  try {
+    amountCents = parseCents(form.monto ?? "");
+  } catch {
+    throw new FormError("Escribe la cuota como número, por ejemplo 1000.");
+  }
+  if (amountCents < 0 || amountCents > 10_000_000) throw new FormError("Revisa el monto de la cuota.");
+
+  switch (form.tipo) {
+    case "general":
+      if (amountCents === 0) throw new FormError("La cuota general debe ser mayor que cero.");
+      return { kind: "standard-keep-exceptions", amountCents, from };
+    case "todos":
+      if (amountCents === 0) throw new FormError("La cuota general debe ser mayor que cero.");
+      return { kind: "standard-all", amountCents, from };
+    case "depto": {
+      const apartmentId = Number(form.depto);
+      if (!ctx.apartmentIds.includes(apartmentId)) throw new FormError("Elige el departamento.");
+      return { kind: "apartment", apartmentId, amountCents, from };
+    }
+    default:
+      throw new FormError("Elige qué tipo de cambio es.");
   }
 }
