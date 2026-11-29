@@ -257,3 +257,76 @@ export function validateFeeChange(
       throw new FormError("Elige qué tipo de cambio es.");
   }
 }
+
+// ------------------------------------------------------------ handover
+
+export interface HandoverDraftInput {
+  toEmail: string;
+  cashCents: Cents;
+  transferCents: Cents;
+  differenceNote: string | null;
+  itemsNote: string | null;
+}
+
+/** Zero is fine here: an admin may hand over everything in cash, or nothing at all. */
+function amountOrZero(v: string | undefined, what: string): Cents {
+  if (!(v ?? "").trim()) return 0;
+  let cents: Cents;
+  try {
+    cents = parseCents(v ?? "");
+  } catch {
+    throw new FormError(`Escribe ${what} como número, por ejemplo 1000 o 1,000.50.`);
+  }
+  if (cents > 100_000_000) throw new FormError(`${what.charAt(0).toUpperCase()}${what.slice(1)} parece demasiado grande.`);
+  return cents;
+}
+
+export function validateHandoverDraft(form: Record<string, string>, ctx: { candidates: string[] }): HandoverDraftInput {
+  const toEmail = (form.recibe ?? "").trim().toLowerCase();
+  if (!ctx.candidates.includes(toEmail)) throw new FormError("Elige quién recibe la administración.");
+  return {
+    toEmail,
+    cashCents: amountOrZero(form.efectivo, "el efectivo"),
+    transferCents: amountOrZero(form.transferencia, "lo transferido"),
+    differenceNote: text(form.diferencia, 500) || null,
+    itemsNote: text(form.otros, 1000) || null,
+  };
+}
+
+/** A reason for rejecting or cancelling, or for a substitute. */
+export function reasonText(v: string | undefined, what: string): string {
+  const r = text(v, 280);
+  if (r.length < 5) throw new FormError(`Escribe ${what} (al menos 5 letras).`);
+  return r;
+}
+
+// --------------------------------------------------------- substitutes
+
+export interface SubstituteInput {
+  userEmail: string;
+  startsOn: IsoDate;
+  endsOn: IsoDate | null;
+  reason: string;
+}
+
+export function validateSubstitute(form: Record<string, string>, ctx: { candidates: string[]; today: IsoDate }): SubstituteInput {
+  const userEmail = (form.usuario ?? "").trim().toLowerCase();
+  if (!ctx.candidates.includes(userEmail)) throw new FormError("Elige quién va a suplir.");
+  let startsOn: IsoDate;
+  try {
+    startsOn = assertIsoDate((form.desde ?? "").trim() || ctx.today);
+  } catch {
+    throw new FormError("Elige desde cuándo.");
+  }
+  if (startsOn < ctx.today) throw new FormError("La suplencia no puede empezar en el pasado.");
+  let endsOn: IsoDate | null = null;
+  if ((form.hasta ?? "").trim()) {
+    try {
+      endsOn = assertIsoDate(form.hasta!.trim());
+    } catch {
+      throw new FormError("Revisa la fecha de fin.");
+    }
+    if (endsOn < startsOn) throw new FormError("La fecha de fin debe ser después del inicio.");
+  }
+  return { userEmail, startsOn, endsOn, reason: reasonText(form.motivo, "el motivo") };
+}

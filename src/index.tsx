@@ -1,10 +1,22 @@
 import { Hono, type Context } from "hono";
 import { csrf } from "hono/csrf";
 import { accessToken, verifyAccess } from "./auth/access";
-import { todayIn } from "./domain/dates";
+import { todayIn, type IsoDate } from "./domain/dates";
 import { formatCents, parseCents } from "./domain/money";
 import { monthlyReport } from "./domain/report";
-import { checkFiles, FormError, validateExpense, validateFeeChange, validateOccurrence, validatePayment, validateRecurring, voidReason } from "./domain/forms";
+import {
+  checkFiles,
+  FormError,
+  reasonText,
+  validateExpense,
+  validateFeeChange,
+  validateHandoverDraft,
+  validateOccurrence,
+  validatePayment,
+  validateRecurring,
+  validateSubstitute,
+  voidReason,
+} from "./domain/forms";
 import { billsToShow, expectedAmount, skipReason, type RecurringBill } from "./domain/recurring";
 import { termEndNotice } from "./domain/handover";
 import { canRecord } from "./domain/roles";
@@ -12,15 +24,28 @@ import { addAttachments, loadFormOptions, loadRecent, recordExpense, recordPayme
 import { addUser, AdminError, createFirstTerm, loadAdminState, setTenantNames, setTermEndMonth, updateUser } from "./db/admin";
 import { createMonthlyCharges } from "./db/charges";
 import { applyFeeChange, loadFees, previewFeeChange } from "./db/fees";
+import {
+  actsForOutgoing,
+  cancelHandover,
+  confirmHandover,
+  grantSubstitute,
+  loadHandoverState,
+  loadSubstitutes,
+  rejectHandover,
+  revokeSubstitute,
+  saveHandoverDraft,
+  sendHandover,
+} from "./db/handover";
 import { loadRecurring, payOccurrence, saveRecurring, skipOccurrence, weeklySalaryFor, type RecurringState } from "./db/recurring";
 import { loadEmployees, loadPrivateExtras } from "./db/private";
-import { loadPublicData } from "./db/public";
+import { loadPublicData, type PublicData } from "./db/public";
 import { loadViewer, type Viewer } from "./db/session";
 import { ExpensePage, NoAccessPage, PersonalPage, UsuariosPage } from "./views/app";
 import { STYLES } from "./views/styles";
 import { CLIENT_JS } from "./views/client";
 import { GastoPage, InicioPage, PagoDetailPage, PagoPage, PaymentPreviewFragment, type PaymentDetail } from "./views/record";
 import { CuotasConfirmPage, CuotasPage } from "./views/fees";
+import { EntregaPage, SuplentesPage } from "./views/handover";
 import { RecurrenteFormPage, RecurrentesPage } from "./views/recurring";
 import { BitacoraPage, DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
 import { apartmentRows, deptoModel, gastosModel, pickPeriod, previewPayment, resumenModel } from "./views/model";
@@ -581,6 +606,144 @@ app.post("/app/cuotas", recorder, async (c) => {
   } catch (e) {
     if (!(e instanceof FormError)) throw e;
     return feesPage(c, form, e.message);
+  }
+});
+
+// ------------------------------------------------------------ handover
+
+/** The funds the records say the admin holds today. */
+const expectedFunds = (data: PublicData, t: IsoDate) =>
+  monthlyReport({ openingBalanceCents: data.openingBalanceCents, charges: data.charges, payments: data.payments, expenses: data.expenses }, t.slice(0, 7), t)
+    .fondosDisponiblesCents;
+
+const entregaPage = async (c: Context<AppEnv>, values: Record<string, string> = {}, error?: string) => {
+  const v = c.get("viewer");
+  const [data, state] = await Promise.all([loadPublicData(c.env.DB), loadHandoverState(c.env.DB)]);
+  const involved = actsForOutgoing(v) || (state.pending !== null && state.pending.toEmail === v.email.toLowerCase());
+  if (!involved) return c.redirect("/app/", 303);
+  return c.html(
+    <EntregaPage
+      data={data}
+      viewer={v}
+      state={state}
+      expectedFundsCents={expectedFunds(data, today(c.env))}
+      actsForOutgoing={actsForOutgoing(v)}
+      values={values}
+      ok={c.req.query("ok")}
+      error={error ?? c.req.query("error")}
+    />,
+    error ? 400 : 200,
+  );
+};
+const backToEntrega = (c: Context<AppEnv>, key: "ok" | "error", message: string) =>
+  c.redirect(`/app/entrega?${key}=${encodeURIComponent(message)}`, 303);
+
+app.get("/app/entrega", (c) => entregaPage(c));
+
+app.post("/app/entrega", async (c) => {
+  const v = c.get("viewer");
+  const { form } = await formOf(c);
+  const [data, state] = await Promise.all([loadPublicData(c.env.DB), loadHandoverState(c.env.DB)]);
+  const expected = expectedFunds(data, today(c.env));
+  try {
+    const input = validateHandoverDraft(form, { candidates: state.candidates.map((x) => x.email) });
+    await saveHandoverDraft(c.env.DB, v, state, input, expected);
+    if (form.accion !== "enviar") return backToEntrega(c, "ok", "Borrador guardado.");
+    const { pending } = await loadHandoverState(c.env.DB);
+    await sendHandover(c.env.DB, v, pending!, expected);
+    return backToEntrega(c, "ok", `Listo: ahora ${pending!.toName} debe confirmar que recibió.`);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return entregaPage(c, form, e.message);
+  }
+});
+
+/** Runs an action on the pending handover named in the form. */
+const onPending =
+  (run: (v: Viewer, h: NonNullable<Awaited<ReturnType<typeof loadHandoverState>>["pending"]>, form: Record<string, string>, db: D1Database) => Promise<string>) =>
+  async (c: Context<AppEnv>) => {
+    const { form } = await formOf(c);
+    const { pending } = await loadHandoverState(c.env.DB);
+    if (!pending || String(pending.id) !== form.id) return backToEntrega(c, "error", "Esa entrega ya cambió. Revísala de nuevo.");
+    try {
+      return backToEntrega(c, "ok", await run(c.get("viewer"), pending, form, c.env.DB));
+    } catch (e) {
+      if (!(e instanceof FormError)) throw e;
+      return backToEntrega(c, "error", e.message);
+    }
+  };
+
+app.post(
+  "/app/entrega/confirmar",
+  onPending(async (v, h, _form, db) => {
+    await confirmHandover(db, v, h);
+    return "Entrega confirmada: desde ahora administras el edificio.";
+  }),
+);
+app.post(
+  "/app/entrega/rechazar",
+  onPending(async (v, h, form, db) => {
+    await rejectHandover(db, v, h, reasonText(form.motivo, "qué no coincide"));
+    return `Se regresó la entrega a ${h.fromName}.`;
+  }),
+);
+app.post(
+  "/app/entrega/cancelar",
+  onPending(async (v, h, form, db) => {
+    await cancelHandover(db, v, h, reasonText(form.motivo, "el motivo"));
+    return "Entrega cancelada. El registro de pagos y gastos sigue normal.";
+  }),
+);
+
+// --------------------------------------------------------- substitutes
+
+/** The admin holding the term, or a Superadmin. A substitute can't name more substitutes. */
+const termHolder = async (c: Context<AppEnv>, next: () => Promise<void>) => {
+  if (!actsForOutgoing(c.get("viewer"))) return c.redirect("/app/", 303);
+  await next();
+};
+
+const suplentesPage = async (c: Context<AppEnv>, values: Record<string, string> = {}, error?: string) => {
+  const t = today(c.env);
+  const [data, admin, substitutes] = await Promise.all([loadPublicData(c.env.DB), loadAdminState(c.env.DB), loadSubstitutes(c.env.DB, t)]);
+  return c.html(
+    <SuplentesPage
+      data={data}
+      viewer={c.get("viewer")}
+      substitutes={substitutes}
+      candidates={substituteCandidates(admin)}
+      todayIso={t}
+      values={values}
+      ok={c.req.query("ok")}
+      error={error ?? c.req.query("error")}
+    />,
+    error ? 400 : 200,
+  );
+};
+const substituteCandidates = (admin: Awaited<ReturnType<typeof loadAdminState>>) =>
+  admin.users.filter((u) => u.active && u.baseRole !== "superadmin" && u.email !== admin.openTerm?.userEmail);
+
+app.get("/app/suplentes", termHolder, (c) => suplentesPage(c));
+
+app.post("/app/suplentes", termHolder, async (c) => {
+  const { form } = await formOf(c);
+  try {
+    const s = validateSubstitute(form, { candidates: substituteCandidates(await loadAdminState(c.env.DB)).map((u) => u.email), today: today(c.env) });
+    await grantSubstitute(c.env.DB, c.get("viewer"), s);
+    return c.redirect(`/app/suplentes?ok=${encodeURIComponent("Suplencia registrada.")}`, 303);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return suplentesPage(c, form, e.message);
+  }
+});
+
+app.post("/app/suplentes/:id{[0-9]+}/quitar", termHolder, async (c) => {
+  try {
+    await revokeSubstitute(c.env.DB, c.get("viewer"), Number(c.req.param("id")));
+    return c.redirect(`/app/suplentes?ok=${encodeURIComponent("Suplencia quitada.")}`, 303);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return c.redirect(`/app/suplentes?error=${encodeURIComponent(e.message)}`, 303);
   }
 });
 

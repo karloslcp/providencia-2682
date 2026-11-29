@@ -10,6 +10,8 @@ export interface Viewer {
   holdsTerm: boolean;
   /** A handover is waiting for the incoming admin: recording is paused. */
   handoverPending: boolean;
+  /** A handover sent to this person, waiting for them to confirm receipt. */
+  handoverToConfirm: boolean;
 }
 
 /** Who this email is in the app today, or null if they have no active account. */
@@ -18,7 +20,7 @@ export async function loadViewer(db: D1Database, email: string, today: IsoDate):
     db.prepare("SELECT email, name, apartment_id, base_role, active FROM users WHERE email = ? COLLATE NOCASE").bind(email),
     db.prepare("SELECT user_email FROM admin_terms WHERE ended_at IS NULL LIMIT 1"),
     db.prepare("SELECT user_email, starts_on, ends_on, revoked_at FROM substitutes WHERE user_email = ? COLLATE NOCASE").bind(email),
-    db.prepare("SELECT 1 FROM handovers WHERE status = 'sent' LIMIT 1"),
+    db.prepare("SELECT to_user_email FROM handovers WHERE status = 'sent' LIMIT 1"),
   ]);
   type R = Record<string, unknown>;
   const u = (user?.results?.[0] ?? null) as R | null;
@@ -43,5 +45,7 @@ export async function loadViewer(db: D1Database, email: string, today: IsoDate):
     role,
     holdsTerm: !!openTerm && String(openTerm.user_email).toLowerCase() === String(u.email).toLowerCase(),
     handoverPending: (handover?.results?.length ?? 0) > 0,
+    handoverToConfirm:
+      String(((handover?.results?.[0] ?? {}) as R).to_user_email ?? "").toLowerCase() === String(u.email).toLowerCase(),
   };
 }
