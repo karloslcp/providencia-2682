@@ -55,10 +55,10 @@ describe("apartmentStatus", () => {
     expect(apartmentStatus(charges, payments, "2026-11-30")).toEqual({ kind: "mes-en-curso", owedCents: 100_000, partial: false });
   });
 
-  it("atrasado from the first day of the next month", () => {
+  it("con adeudos from the first day of the next month", () => {
     const charges = [monthly("2026-11"), monthly("2026-12")];
     expect(apartmentStatus(charges, [], "2026-12-01")).toEqual({
-      kind: "atrasado",
+      kind: "con-adeudos",
       owedCents: 200_000,
       months: 2,
       oldestPeriod: "2026-11",
@@ -73,10 +73,10 @@ describe("apartmentStatus", () => {
     });
   });
 
-  it("an unfinished earlier month makes it atrasado", () => {
+  it("an unfinished earlier month makes it con adeudos", () => {
     const charges = [monthly("2026-10"), monthly("2026-11")];
     const s = apartmentStatus(charges, [pay("2026-10-10", 75_000)], "2026-11-28");
-    expect(s).toEqual({ kind: "atrasado", owedCents: 125_000, months: 2, oldestPeriod: "2026-10" });
+    expect(s).toEqual({ kind: "con-adeudos", owedCents: 125_000, months: 2, oldestPeriod: "2026-10" });
   });
 
   it("the next payment finishes the earlier month first, leaving this month partly paid", () => {
