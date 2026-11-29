@@ -5,7 +5,7 @@ import type { Period } from "../domain/dates";
 import { monthLower, monthTitle, dayShortYear } from "./format";
 import type { Viewer } from "../db/session";
 
-export type Tab = "resumen" | "deptos" | "gastos" | "bitacora" | "personal" | "usuarios";
+export type Tab = "resumen" | "deptos" | "gastos" | "bitacora" | "personal" | "usuarios" | "inicio";
 
 const ROLE_NAMES = { publico: "Público", vecino: "Vecino", administracion: "Administración", superadmin: "Superadmin" } as const;
 
@@ -76,6 +76,11 @@ export const Layout: FC<{
                 <Icon name="lock" size={14} /> {viewer.name} · <b>{ROLE_NAMES[viewer.role]}</b>
               </span>
               <span class="session-links">
+                {(viewer.role === "administracion" || viewer.role === "superadmin") && (
+                  <a href="/app/inicio" aria-current={tab === "inicio" ? "page" : undefined}>
+                    Administrar
+                  </a>
+                )}
                 <a href="/app/personal" aria-current={tab === "personal" ? "page" : undefined}>
                   Personal
                 </a>

@@ -2,8 +2,12 @@ import { Hono, type Context } from "hono";
 import { csrf } from "hono/csrf";
 import { accessToken, verifyAccess } from "./auth/access";
 import { todayIn } from "./domain/dates";
-import { parseCents } from "./domain/money";
+import { formatCents, parseCents } from "./domain/money";
 import { monthlyReport } from "./domain/report";
+import { checkFiles, FormError, validateExpense, validatePayment, voidReason } from "./domain/forms";
+import { termEndNotice } from "./domain/handover";
+import { canRecord } from "./domain/roles";
+import { addAttachments, loadFormOptions, loadRecent, recordExpense, recordPayment, voidRecord } from "./db/records";
 import { addUser, AdminError, createFirstTerm, loadAdminState, setTenantNames, setTermEndMonth, updateUser } from "./db/admin";
 import { createMonthlyCharges } from "./db/charges";
 import { loadEmployees, loadPrivateExtras } from "./db/private";
@@ -11,8 +15,10 @@ import { loadPublicData } from "./db/public";
 import { loadViewer, type Viewer } from "./db/session";
 import { ExpensePage, NoAccessPage, PersonalPage, UsuariosPage } from "./views/app";
 import { STYLES } from "./views/styles";
+import { CLIENT_JS } from "./views/client";
+import { GastoPage, InicioPage, PagoDetailPage, PagoPage, PaymentPreviewFragment, type PaymentDetail } from "./views/record";
 import { BitacoraPage, DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
-import { apartmentRows, deptoModel, gastosModel, pickPeriod, resumenModel } from "./views/model";
+import { apartmentRows, deptoModel, gastosModel, pickPeriod, previewPayment, resumenModel } from "./views/model";
 
 export interface Env {
   DB: D1Database;
@@ -40,6 +46,10 @@ app.use("*", async (c, next) => {
 
 app.get("/robots.txt", (c) => c.text("User-agent: *\nDisallow: /\n"));
 app.get("/health", (c) => c.json({ ok: true }));
+app.get("/registro.js", (c) => {
+  c.header("Cache-Control", "public, max-age=3600");
+  return c.body(CLIENT_JS, 200, { "Content-Type": "text/javascript; charset=utf-8" });
+});
 app.get("/styles.css", (c) => {
   c.header("Cache-Control", "public, max-age=3600");
   return c.body(STYLES, 200, { "Content-Type": "text/css; charset=utf-8" });
@@ -160,7 +170,18 @@ app.get("/app/gastos/:id{[0-9]+}", async (c) => {
   const { data, priv } = await loadAll(c.env);
   const e = data.expenses.find((x) => x.id === Number(c.req.param("id")));
   if (!e) return c.html(<NotFoundPage buildingName={data.buildingName} />, 404);
-  return c.html(<ExpensePage data={data} priv={priv} viewer={c.get("viewer")} e={e} />);
+  const v = c.get("viewer");
+  return c.html(
+    <ExpensePage
+      data={data}
+      priv={priv}
+      viewer={v}
+      e={e}
+      canRecord={canRecord(v.role, v.handoverPending)}
+      ok={c.req.query("ok")}
+      error={c.req.query("error")}
+    />,
+  );
 });
 
 app.get("/app/bitacora", async (c) => {
@@ -191,6 +212,180 @@ app.get("/app/archivos/:id{[0-9]+}", async (c) => {
       "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
     },
   });
+});
+
+// ----------------------------------------------------------- recording
+
+/** Recording needs Administración (or Superadmin) and no handover awaiting confirmation. */
+const recorder = async (c: Context<AppEnv>, next: () => Promise<void>) => {
+  const v = c.get("viewer");
+  if (!canRecord(v.role, v.handoverPending)) {
+    return c.redirect(v.role === "vecino" ? "/app/" : "/app/inicio", 303);
+  }
+  await next();
+};
+const formOf = async (c: Context<AppEnv>) => {
+  const body = await c.req.parseBody({ all: true });
+  const form: Record<string, string> = {};
+  const files: File[] = [];
+  for (const [k, v] of Object.entries(body)) {
+    for (const item of Array.isArray(v) ? v : [v]) {
+      if (typeof item === "string") form[k] = item;
+      else if (item instanceof File && item.size > 0) files.push(item);
+    }
+  }
+  return { form, files };
+};
+
+app.get("/app/inicio", async (c) => {
+  const v = c.get("viewer");
+  if (v.role === "vecino") return c.redirect("/app/", 303);
+  const t = today(c.env);
+  const [data, state, recent] = await Promise.all([loadPublicData(c.env.DB), loadAdminState(c.env.DB), loadRecent(c.env.DB)]);
+  const m = resumenModel(data, t.slice(0, 7), t);
+  const notice = state.openTerm ? termEndNotice(state.termEndMonth, state.openTerm.startedAt.slice(0, 10), t) : null;
+  return c.html(
+    <InicioPage data={data} viewer={v} m={m} notice={notice} recent={recent} canRecord={canRecord(v.role, v.handoverPending)} ok={c.req.query("ok")} />,
+  );
+});
+
+app.get("/app/pagos/nuevo", recorder, async (c) => {
+  const [data, options] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB)]);
+  const depto = c.req.query("depto");
+  return c.html(<PagoPage data={data} viewer={c.get("viewer")} options={options} todayIso={today(c.env)} values={depto ? { depto } : {}} />);
+});
+
+app.get("/app/pagos/vista-previa", recorder, async (c) => {
+  const t = today(c.env);
+  const data = await loadPublicData(c.env.DB);
+  const apt = data.apartments.find((a) => a.id === Number(c.req.query("depto")));
+  let amount = 0;
+  try {
+    amount = parseCents(c.req.query("monto") ?? "");
+  } catch {
+    /* incomplete amount while typing */
+  }
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(c.req.query("fecha") ?? "") ? c.req.query("fecha")! : t;
+  if (!apt || amount <= 0) return c.body(null, 204);
+  return c.html(<PaymentPreviewFragment p={previewPayment(data, apt.id, amount, fecha, t)} label={apt.label} />);
+});
+
+app.post("/app/pagos/nuevo", recorder, async (c) => {
+  const t = today(c.env);
+  const { form } = await formOf(c);
+  const [data, options] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB)]);
+  try {
+    const p = validatePayment(form, { apartmentIds: options.apartments.map((a) => a.id), today: t, earliest: options.earliest });
+    await recordPayment(c.env.DB, c.get("viewer"), p);
+    const apt = data.apartments.find((a) => a.id === p.apartmentId)!;
+    return c.redirect(`/app/inicio?ok=${encodeURIComponent(`Pago de ${apt.label} por ${formatCents(p.amountCents)} registrado.`)}`, 303);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return c.html(<PagoPage data={data} viewer={c.get("viewer")} options={options} todayIso={t} values={form} error={e.message} />, 400);
+  }
+});
+
+app.get("/app/pagos/:id{[0-9]+}", async (c) => {
+  const v = c.get("viewer");
+  const [data, row] = await Promise.all([
+    loadPublicData(c.env.DB),
+    c.env.DB.prepare(
+      `SELECT p.*, a.label, a.number FROM payments p JOIN apartments a ON a.id = p.apartment_id WHERE p.id = ?`,
+    )
+      .bind(Number(c.req.param("id")))
+      .first<Record<string, unknown>>(),
+  ]);
+  if (!row) return c.html(<NotFoundPage buildingName={data.buildingName} />, 404);
+  const p: PaymentDetail = {
+    id: Number(row.id),
+    apartmentLabel: String(row.label),
+    apartmentNumber: Number(row.number),
+    paidOn: String(row.paid_on),
+    amountCents: Number(row.amount_cents),
+    method: String(row.method),
+    reference: row.reference === null ? null : String(row.reference),
+    note: row.note === null ? null : String(row.note),
+    recordedBy: String(row.recorded_by),
+    createdAt: String(row.created_at),
+    voidedAt: row.voided_at === null ? null : String(row.voided_at),
+    voidReason: row.void_reason === null ? null : String(row.void_reason),
+  };
+  return c.html(
+    <PagoDetailPage data={data} viewer={v} p={p} canRecord={canRecord(v.role, v.handoverPending)} ok={c.req.query("ok")} error={c.req.query("error")} />,
+  );
+});
+
+app.post("/app/pagos/:id{[0-9]+}/anular", recorder, async (c) => {
+  const id = Number(c.req.param("id"));
+  const { form } = await formOf(c);
+  try {
+    const done = await voidRecord(c.env.DB, c.get("viewer"), "payments", id, voidReason(form.motivo));
+    return c.redirect(`/app/pagos/${id}?${done ? "ok=Pago%20anulado." : "error=Ese%20pago%20ya%20estaba%20anulado."}`, 303);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return c.redirect(`/app/pagos/${id}?error=${encodeURIComponent(e.message)}`, 303);
+  }
+});
+
+app.get("/app/gastos/nuevo", recorder, async (c) => {
+  const [data, options] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB)]);
+  return c.html(<GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={today(c.env)} values={{}} />);
+});
+
+app.post("/app/gastos/nuevo", recorder, async (c) => {
+  const t = today(c.env);
+  const { form, files } = await formOf(c);
+  const [data, options] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB)]);
+  let id: number;
+  try {
+    const e = validateExpense(form, {
+      categoryIds: options.categories.map((x) => x.id),
+      payeeIds: options.payees.map((x) => x.id),
+      today: t,
+      earliest: options.earliest,
+    });
+    checkFiles(files);
+    id = await recordExpense(c.env.DB, c.get("viewer"), e, options);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return c.html(<GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={t} values={form} error={e.message} />, 400);
+  }
+  try {
+    await addAttachments(c.env.DB, c.env.RECEIPTS, c.get("viewer"), id, files);
+  } catch (err) {
+    console.error(`Comprobantes del gasto ${id}: ${(err as Error).message}`);
+    return c.redirect(`/app/gastos/${id}?error=${encodeURIComponent("El gasto se guardó, pero el comprobante no se pudo subir. Inténtalo de nuevo aquí.")}`, 303);
+  }
+  return c.redirect(`/app/gastos/${id}?ok=${encodeURIComponent("Gasto registrado.")}`, 303);
+});
+
+app.post("/app/gastos/:id{[0-9]+}/comprobantes", recorder, async (c) => {
+  const id = Number(c.req.param("id"));
+  const { files } = await formOf(c);
+  try {
+    if (files.length === 0) throw new FormError("Elige al menos un archivo.");
+    checkFiles(files);
+    const exists = await c.env.DB.prepare("SELECT 1 FROM expenses WHERE id = ? AND voided_at IS NULL").bind(id).first();
+    if (!exists) throw new FormError("Ese gasto no existe o está anulado.");
+    await addAttachments(c.env.DB, c.env.RECEIPTS, c.get("viewer"), id, files);
+    return c.redirect(`/app/gastos/${id}?ok=${encodeURIComponent("Comprobante agregado.")}`, 303);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return c.redirect(`/app/gastos/${id}?error=${encodeURIComponent(e.message)}`, 303);
+  }
+});
+
+app.post("/app/gastos/:id{[0-9]+}/anular", recorder, async (c) => {
+  const id = Number(c.req.param("id"));
+  const { form } = await formOf(c);
+  try {
+    const done = await voidRecord(c.env.DB, c.get("viewer"), "expenses", id, voidReason(form.motivo));
+    if (!done) throw new FormError("Ese gasto ya estaba anulado.");
+    return c.redirect(`/app/inicio?ok=${encodeURIComponent("Gasto anulado.")}`, 303);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return c.redirect(`/app/gastos/${id}?error=${encodeURIComponent(e.message)}`, 303);
+  }
 });
 
 // --------------------------------------------------------- superadmin

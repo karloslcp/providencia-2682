@@ -114,5 +114,11 @@ button.secondary{min-height:48px;border:1px solid var(--line-strong);border-radi
 .files{display:flex;flex-direction:column;gap:10px}
 .files img{max-width:100%;border-radius:12px;border:1px solid var(--line)}
 details.card summary{cursor:pointer;font-weight:700;min-height:32px}
+label.choice{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 10px;font-size:.92rem;white-space:nowrap;border:1px solid var(--line-strong);border-radius:12px;background:#fff;font-weight:600}
+label.choice:has(input:checked){border:2px solid var(--brand);background:var(--brand-tint)}
+a.big-btn{min-height:64px;background:var(--brand);color:#fff;font-size:1rem;border:0;white-space:nowrap;padding:0 10px}
+a.big-btn:hover{color:#fff;background:var(--brand-dark)}
+a[aria-disabled=true]{pointer-events:none;opacity:.45}
+.voided{text-decoration:line-through;color:var(--muted)}
 @media (min-width:700px){main{padding:28px 20px}}
 `;
