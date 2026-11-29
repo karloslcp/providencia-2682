@@ -14,27 +14,53 @@ export interface UserRow {
   active: boolean;
 }
 
-export interface RoleGrant {
+/** The open building-admin term: whoever holds it can record. */
+export interface OpenTerm {
   userEmail: string;
-  role: "administracion";
+}
+
+/** Someone covering the admin, granted by hand. */
+export interface Substitute {
+  userEmail: string;
   startsOn: IsoDate;
-  /** Inclusive. */
-  endsOn: IsoDate;
+  /** Inclusive; null until revoked. */
+  endsOn: IsoDate | null;
   revokedAt: string | null;
 }
 
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /**
- * The role a logged-in user has today. Edit rights come only from a grant
- * covering today (a building-admin term or a substitute), so they lapse on
- * their own. Unknown or inactive users get no access, even if Cloudflare
- * Access let them through.
+ * The role a logged-in user has today. Edit rights never come from a date
+ * alone: only from holding the open term (which changes hands through a
+ * handover) or from a substitute grant someone created by hand.
+ * Unknown or inactive users get no access, even if Cloudflare Access let
+ * them through.
  */
-export function effectiveRole(user: UserRow | undefined, grants: readonly RoleGrant[], today: IsoDate): Role | null {
+export function effectiveRole(
+  user: UserRow | undefined,
+  openTerm: OpenTerm | null,
+  substitutes: readonly Substitute[],
+  today: IsoDate,
+): Role | null {
   if (!user || !user.active) return null;
   if (user.baseRole === "superadmin") return "superadmin";
-  const email = user.email.toLowerCase();
-  const editing = grants.some(
-    (g) => g.userEmail.toLowerCase() === email && g.revokedAt === null && g.startsOn <= today && today <= g.endsOn,
+  if (openTerm && same(openTerm.userEmail, user.email)) return "administracion";
+  const covering = substitutes.some(
+    (s) =>
+      same(s.userEmail, user.email) &&
+      s.revokedAt === null &&
+      s.startsOn <= today &&
+      (s.endsOn === null || today <= s.endsOn),
   );
-  return editing ? "administracion" : "vecino";
+  return covering ? "administracion" : "vecino";
+}
+
+/**
+ * Whether this role may record payments and expenses right now. Recording
+ * pauses while a handover waits for the incoming admin's confirmation, so
+ * the funds being handed over can't change under it.
+ */
+export function canRecord(role: Role | null, handoverAwaitingConfirmation: boolean): boolean {
+  return role !== null && atLeast(role, "administracion") && !handoverAwaitingConfirmation;
 }
