@@ -3,8 +3,11 @@ import type { ApartmentStatus } from "../domain/ledger";
 import { formatCents } from "../domain/money";
 import type { Period } from "../domain/dates";
 import { monthLower, monthTitle, dayShortYear } from "./format";
+import type { Viewer } from "../db/session";
 
-export type Tab = "resumen" | "deptos" | "gastos" | "bitacora";
+export type Tab = "resumen" | "deptos" | "gastos" | "bitacora" | "personal" | "usuarios";
+
+const ROLE_NAMES = { publico: "Público", vecino: "Vecino", administracion: "Administración", superadmin: "Superadmin" } as const;
 
 const icon = {
   check: <path d="M3 8.5l3.2 3L13 4.5" />,
@@ -42,12 +45,15 @@ export const Layout: FC<{
   term: { apartmentLabel: string; startedAt: string } | null;
   header?: Child;
   children?: Child;
-}> = ({ title, tab, buildingName, term, header, children }) => {
+  /** The logged-in user, under /app. */
+  viewer?: Viewer;
+}> = ({ title, tab, buildingName, term, header, children, viewer }) => {
+  const base = viewer ? "/app" : "";
   const tabs: [Tab, string, string][] = [
-    ["resumen", "/", "Resumen"],
-    ["deptos", "/deptos", "Deptos"],
-    ["gastos", "/gastos", "Gastos"],
-    ["bitacora", "/bitacora", "Bitácora"],
+    ["resumen", `${base}/`, "Resumen"],
+    ["deptos", `${base}/deptos`, "Deptos"],
+    ["gastos", `${base}/gastos`, "Gastos"],
+    ["bitacora", `${base}/bitacora`, "Bitácora"],
   ];
   return (
     <html lang="es">
@@ -63,11 +69,31 @@ export const Layout: FC<{
       </head>
       <body>
         <a class="skip" href="#contenido">Ir al contenido</a>
+        {viewer && (
+          <div class="session">
+            <div class="wrap">
+              <span>
+                <Icon name="lock" size={14} /> {viewer.name} · <b>{ROLE_NAMES[viewer.role]}</b>
+              </span>
+              <span class="session-links">
+                <a href="/app/personal" aria-current={tab === "personal" ? "page" : undefined}>
+                  Personal
+                </a>
+                {viewer.role === "superadmin" && (
+                  <a href="/app/usuarios" aria-current={tab === "usuarios" ? "page" : undefined}>
+                    Usuarios
+                  </a>
+                )}
+                <a href="/cdn-cgi/access/logout">Salir</a>
+              </span>
+            </div>
+          </div>
+        )}
         {header ?? (
           <header class="top">
             <div class="wrap">
               <h1>
-                <a href="/">{buildingName}</a>
+                <a href={`${base}/`}>{buildingName}</a>
               </h1>
               <p class="sub">Cuotas de mantenimiento y gastos</p>
               {term && (

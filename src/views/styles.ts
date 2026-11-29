@@ -19,6 +19,12 @@ a{color:var(--brand)}a:hover{color:var(--brand-dark)}
 .muted{color:var(--muted)}
 .small{font-size:.85rem}
 .skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:#fff;padding:8px;z-index:9}
+/* session bar (logged in) */
+.session{background:#23201C;color:#F2EFE8;font-size:.78rem}
+.session .wrap{padding:8px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.session a{color:#F2EFE8;min-height:32px;display:inline-flex;align-items:center}
+.session a[aria-current=page]{font-weight:700}
+.session-links{display:flex;gap:14px}
 /* header */
 .top{background:var(--brand);color:#fff}
 .top .wrap{padding:24px 20px 0}
@@ -93,5 +99,20 @@ footer a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .skips{border:1px dashed var(--line-strong);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;background:#fff}
 .eyebrow{font-size:.83rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .empty{padding:20px 16px;color:var(--muted)}
+/* forms and private views */
+label.field{display:flex;flex-direction:column;gap:6px;font-weight:600}
+input,select,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line-strong);border-radius:12px;min-height:52px;padding:0 14px;width:100%}
+textarea{padding:12px 14px}
+input[type=checkbox],input[type=radio]{width:22px;height:22px;min-height:0;accent-color:var(--brand)}
+button.primary{min-height:52px;border:0;border-radius:14px;background:var(--brand);color:#fff;font:inherit;font-weight:700;padding:0 20px;cursor:pointer}
+button.secondary{min-height:48px;border:1px solid var(--line-strong);border-radius:12px;background:#fff;color:var(--ink);font:inherit;padding:0 16px;cursor:pointer}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.notice{border-radius:12px;padding:12px 14px;font-size:.9rem}
+.notice.ok{background:var(--ok-bg);color:var(--ok)}.notice.err{background:var(--warn-bg);color:var(--warn)}
+.who-name{font-size:.78rem;color:var(--muted);font-weight:400}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:.95rem}.kv dt{color:var(--muted)}.kv dd{margin:0}
+.files{display:flex;flex-direction:column;gap:10px}
+.files img{max-width:100%;border-radius:12px;border:1px solid var(--line)}
+details.card summary{cursor:pointer;font-weight:700;min-height:32px}
 @media (min-width:700px){main{padding:28px 20px}}
 `;
