@@ -1,5 +1,5 @@
 name = "providencia-2682"
-main = "src/index.ts"
+main = "src/index.tsx"
 compatibility_date = "2026-11-01"
 
 # The first deploy creates the DNS record and certificate for the domain.
