@@ -2,20 +2,28 @@ import type { FC } from "hono/jsx";
 import type { IsoDate } from "../domain/dates";
 import { formatCents } from "../domain/money";
 import type { PublicData } from "../db/public";
+import type { PrivateExtras } from "../db/private";
+import type { Viewer } from "../db/session";
 import { Icon, Layout, MonthSwitcher, StatusPill, statusDetail } from "./components";
 import { dayLong, dayShort, dayShortYear, monthShort } from "./format";
 import type { ApartmentRow, DeptoModel, GastosModel, ResumenModel } from "./model";
 
-type Common = { data: PublicData; today: IsoDate; host: string };
+/** viewer and priv are set only under /app, after login. */
+type Common = { data: PublicData; today: IsoDate; host: string; viewer?: Viewer; priv?: PrivateExtras };
 
-const ApartmentList: FC<{ rows: ApartmentRow[]; showPaid: boolean }> = ({ rows, showPaid }) => (
+const METHOD = (m: string | null | undefined) => (m === "transfer" ? "Transferencia" : m === "cash" ? "Efectivo" : "Sin indicar");
+
+const ApartmentList: FC<{ rows: ApartmentRow[]; showPaid: boolean; base: string; priv?: PrivateExtras }> = ({ rows, showPaid, base, priv }) => (
   <ul class="list">
     {rows.map((a) => {
       const detail = statusDetail(a.status);
       return (
         <li>
-          <a class="apt" href={`/deptos/${a.number}`}>
-            <span class="who">{a.label}</span>
+          <a class="apt" href={`${base}/deptos/${a.number}`}>
+            <span class="who">
+              {a.label}
+              {priv?.tenantNames.get(a.id) && <div class="who-name">{priv.tenantNames.get(a.id)}</div>}
+            </span>
             <span class="state">
               <StatusPill status={a.status} />
               {detail && <span class="small muted">{detail}</span>}
@@ -52,12 +60,13 @@ const Legend: FC = () => (
   </div>
 );
 
-export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, host, m }) => {
+export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, host, m, viewer, priv }) => {
   const r = m.report;
+  const base = viewer ? "/app" : "";
   return (
-    <Layout title="Resumen" tab="resumen" buildingName={data.buildingName} term={data.term}>
+    <Layout title="Resumen" tab="resumen" buildingName={data.buildingName} term={data.term} viewer={viewer}>
       <main>
-        <MonthSwitcher base="/" period={m.nav.period} prev={m.nav.prev} next={m.nav.next} eyebrow="Resumen del mes" />
+        <MonthSwitcher base={`${base}/`} period={m.nav.period} prev={m.nav.prev} next={m.nav.next} eyebrow="Resumen del mes" />
 
         <section class="card" aria-labelledby="fondos">
           <h2 id="fondos" class="muted" style="font-size:1rem;font-weight:600">
@@ -98,7 +107,7 @@ export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, hos
               {m.upToDate} al corriente · {m.owing} con pago pendiente
             </span>
           </div>
-          <ApartmentList rows={m.apartments} showPaid />
+          <ApartmentList rows={m.apartments} showPaid base={base} priv={priv} />
           <Legend />
         </section>
 
@@ -122,7 +131,7 @@ export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, hos
                 Sin gastos este mes en {m.emptyCategories.join(", ")}.
               </p>
             )}
-            <a class="btn" href={`/gastos?mes=${m.nav.period}`}>
+            <a class="btn" href={`${base}/gastos?mes=${m.nav.period}`}>
               Ver cada gasto
             </a>
           </div>
@@ -139,21 +148,21 @@ export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, hos
       </main>
       <footer>
         <span>Actualizado al {dayShortYear(today)}</span>
-        <a href="/app">Entrar (administración)</a>
+        {viewer ? <a href="/">Ver como público</a> : <a href="/app">Entrar (vecinos)</a>}
       </footer>
     </Layout>
   );
 };
 
-export const DeptosPage: FC<Common & { rows: ApartmentRow[] }> = ({ data, today, rows }) => (
-  <Layout title="Departamentos" tab="deptos" buildingName={data.buildingName} term={data.term}>
+export const DeptosPage: FC<Common & { rows: ApartmentRow[] }> = ({ data, today, rows, viewer, priv }) => (
+  <Layout title="Departamentos" tab="deptos" buildingName={data.buildingName} term={data.term} viewer={viewer}>
     <main>
       <section class="stack" aria-labelledby="deptos">
         <div class="row">
           <h2 id="deptos">Departamentos</h2>
           <span class="small muted">al {dayShortYear(today)}</span>
         </div>
-        <ApartmentList rows={rows} showPaid={false} />
+        <ApartmentList rows={rows} showPaid={false} base={viewer ? "/app" : ""} priv={priv} />
         <Legend />
       </section>
     </main>
@@ -168,7 +177,9 @@ const MONTH_LABEL: Record<DeptoModel["months"][number]["state"], string> = {
   none: "—",
 };
 
-export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m }) => {
+export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, viewer, priv }) => {
+  const base = viewer ? "/app" : "";
+  const tenant = priv?.tenantNames.get(m.apartmentId);
   const detail = statusDetail(m.status);
   const owed = m.status.kind === "mes-en-curso" || m.status.kind === "con-adeudos" ? m.status.owedCents : 0;
   return (
@@ -177,13 +188,15 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m }) =>
       tab="deptos"
       buildingName={data.buildingName}
       term={data.term}
+      viewer={viewer}
       header={
         <header class="top detail">
           <div class="wrap">
-            <a class="back" href="/deptos">
+            <a class="back" href={`${base}/deptos`}>
               ‹ Departamentos
             </a>
             <h1>{m.label}</h1>
+            {tenant && <p class="sub">{tenant}</p>}
             {m.feeCents !== null && <p class="sub">Cuota mensual: {formatCents(m.feeCents)}</p>}
           </div>
         </header>
@@ -213,14 +226,14 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m }) =>
             <h2 id="meses">Cuotas de {m.year}</h2>
             <div style="display:flex;gap:4px">
               {m.prevYear ? (
-                <a class="round" href={`/deptos/${m.number}?anio=${m.prevYear}`} aria-label={`Año ${m.prevYear}`}>
+                <a class="round" href={`${base}/deptos/${m.number}?anio=${m.prevYear}`} aria-label={`Año ${m.prevYear}`}>
                   ‹
                 </a>
               ) : (
                 <span class="round" aria-disabled="true" />
               )}
               {m.nextYear ? (
-                <a class="round" href={`/deptos/${m.number}?anio=${m.nextYear}`} aria-label={`Año ${m.nextYear}`}>
+                <a class="round" href={`${base}/deptos/${m.number}?anio=${m.nextYear}`} aria-label={`Año ${m.nextYear}`}>
                   ›
                 </a>
               ) : (
@@ -256,6 +269,13 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m }) =>
                     <span class="num">{formatCents(p.amountCents)}</span>
                   </div>
                   {p.covers && <div class="small muted">{p.covers}</div>}
+                  {priv?.payments.get(p.id) && (
+                    <div class="small muted">
+                      {METHOD(priv.payments.get(p.id)!.method)}
+                      {priv.payments.get(p.id)!.reference && ` · Ref. ${priv.payments.get(p.id)!.reference}`}
+                      {priv.payments.get(p.id)!.note && ` · ${priv.payments.get(p.id)!.note}`}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -269,11 +289,12 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m }) =>
   );
 };
 
-export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m }) => {
-  const base = m.categoryId === null ? "/gastos" : `/gastos?categoria=${m.categoryId}`;
+export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m, viewer, priv }) => {
+  const root = viewer ? "/app" : "";
+  const base = m.categoryId === null ? `${root}/gastos` : `${root}/gastos?categoria=${m.categoryId}`;
   const mes = `mes=${m.nav.period}`;
   return (
-    <Layout title="Gastos" tab="gastos" buildingName={data.buildingName} term={data.term}>
+    <Layout title="Gastos" tab="gastos" buildingName={data.buildingName} term={data.term} viewer={viewer}>
       <main>
         <MonthSwitcher
           base={base}
@@ -289,11 +310,11 @@ export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m }) => {
 
         {m.categories.length > 1 && (
           <nav class="chips" aria-label="Filtrar por categoría">
-            <a href={`/gastos?${mes}`} aria-current={m.categoryId === null ? "true" : undefined}>
+            <a href={`${root}/gastos?${mes}`} aria-current={m.categoryId === null ? "true" : undefined}>
               Todos
             </a>
             {m.categories.map((c) => (
-              <a href={`/gastos?${mes}&categoria=${c.id}`} aria-current={c.active ? "true" : undefined}>
+              <a href={`${root}/gastos?${mes}&categoria=${c.id}`} aria-current={c.active ? "true" : undefined}>
                 {c.name}
               </a>
             ))}
@@ -307,7 +328,13 @@ export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m }) => {
             {m.expenses.map((e) => (
               <li class="expense">
                 <div class="row">
-                  <span style="font-weight:600">{e.title}</span>
+                  {priv ? (
+                    <a href={`/app/gastos/${e.id}`} style="font-weight:600">
+                      {e.title}
+                    </a>
+                  ) : (
+                    <span style="font-weight:600">{e.title}</span>
+                  )}
                   <b class="num" style="white-space:nowrap">
                     {formatCents(e.amountCents)}
                   </b>
@@ -323,6 +350,7 @@ export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m }) => {
                     </span>
                   )}
                 </div>
+                {priv?.expenses.get(e.id) && <div class="small muted">Pagado a: {priv.expenses.get(e.id)!.payeeName}</div>}
               </li>
             ))}
           </ul>
@@ -345,7 +373,7 @@ export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m }) => {
           </section>
         )}
 
-        <section class="callout" aria-labelledby="comprobantes">
+        {!viewer && <section class="callout" aria-labelledby="comprobantes">
           <Icon name="lock" size={24} />
           <div>
             <h2 id="comprobantes">¿Dónde veo los comprobantes?</h2>
@@ -354,14 +382,14 @@ export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m }) => {
               a la administración.
             </p>
           </div>
-        </section>
+        </section>}
       </main>
     </Layout>
   );
 };
 
-export const BitacoraPage: FC<Common> = ({ data }) => (
-  <Layout title="Bitácora" tab="bitacora" buildingName={data.buildingName} term={data.term}>
+export const BitacoraPage: FC<Common> = ({ data, viewer }) => (
+  <Layout title="Bitácora" tab="bitacora" buildingName={data.buildingName} term={data.term} viewer={viewer}>
     <main>
       <section class="stack" aria-labelledby="bitacora">
         <h2 id="bitacora">Bitácora de actividades</h2>

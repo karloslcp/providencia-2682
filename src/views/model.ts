@@ -49,6 +49,7 @@ export function nav(period: Period, data: PublicData, today: IsoDate): Nav {
 }
 
 export interface ApartmentRow {
+  id: number;
   number: number;
   label: string;
   status: ApartmentStatus;
@@ -57,6 +58,7 @@ export interface ApartmentRow {
 
 export function apartmentRows(data: PublicData, period: Period, asOf: IsoDate): ApartmentRow[] {
   return data.apartments.map((a) => ({
+    id: a.id,
     number: a.number,
     label: a.label,
     status: apartmentStatus(
@@ -114,6 +116,7 @@ export function resumenModel(data: PublicData, period: Period, today: IsoDate): 
 export type MonthState = "paid" | "partial" | "pending" | "owed" | "none";
 
 export interface DeptoModel {
+  apartmentId: number;
   number: number;
   label: string;
   feeCents: Cents | null;
@@ -122,7 +125,7 @@ export interface DeptoModel {
   prevYear: number | null;
   nextYear: number | null;
   months: { period: Period; state: MonthState; paidCents: Cents; remainingCents: Cents }[];
-  payments: { paidOn: IsoDate; amountCents: Cents; covers: string }[];
+  payments: { id: number; paidOn: IsoDate; amountCents: Cents; covers: string }[];
 }
 
 function joinPeriods(periods: Period[]): string {
@@ -169,10 +172,11 @@ export function deptoModel(data: PublicData, number: number, today: IsoDate, yea
         partial.length ? `${full.length ? "y parte de" : "Cubrió parte de"} ${joinPeriods(partial)}` : "",
         credit > 0 ? `${full.length || partial.length ? "; " : ""}queda a favor para los siguientes meses` : "",
       ];
-      return { paidOn: p.paidOn, amountCents: p.amountCents, covers: pieces.filter(Boolean).join(" ").replace(" ;", ";") };
+      return { id: p.id, paidOn: p.paidOn, amountCents: p.amountCents, covers: pieces.filter(Boolean).join(" ").replace(" ;", ";") };
     });
 
   return {
+    apartmentId: apartment.id,
     number: apartment.number,
     label: apartment.label,
     feeCents: feeFor(apartment.id, current, data.buildingFees, data.overrides),

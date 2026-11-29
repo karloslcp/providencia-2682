@@ -29,6 +29,14 @@ npm run typecheck
 npm run dev         # local Worker with a local D1 and R2 (wrangler dev)
 ```
 
+To use the logged-in pages locally without Cloudflare Access, create `.dev.vars` (git-ignored) with an email that exists in your local `users` table:
+
+```sh
+echo "DEV_ACCESS_EMAIL=you@example.com" > .dev.vars
+```
+
+It only works for requests from your own machine; deployed, every `/app` request needs a valid Access token.
+
 Before `npm run dev` the first time, create the local database:
 
 ```sh
