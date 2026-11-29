@@ -1,0 +1,396 @@
+import type { FC } from "hono/jsx";
+import type { IsoDate } from "../domain/dates";
+import { formatCents } from "../domain/money";
+import type { PublicData } from "../db/public";
+import { Icon, Layout, MonthSwitcher, StatusPill, statusDetail } from "./components";
+import { dayLong, dayShort, dayShortYear, monthShort } from "./format";
+import type { ApartmentRow, DeptoModel, GastosModel, ResumenModel } from "./model";
+
+type Common = { data: PublicData; today: IsoDate; host: string };
+
+const ApartmentList: FC<{ rows: ApartmentRow[]; showPaid: boolean }> = ({ rows, showPaid }) => (
+  <ul class="list">
+    {rows.map((a) => {
+      const detail = statusDetail(a.status);
+      return (
+        <li>
+          <a class="apt" href={`/deptos/${a.number}`}>
+            <span class="who">{a.label}</span>
+            <span class="state">
+              <StatusPill status={a.status} />
+              {detail && <span class="small muted">{detail}</span>}
+            </span>
+            {showPaid && (
+              <span class="note num" title="Pagado en el mes">
+                {a.paidInMonthCents > 0 ? formatCents(a.paidInMonthCents).replace(/\.00$/, "") : "—"}
+              </span>
+            )}
+            <span aria-hidden="true" class="muted">
+              ›
+            </span>
+          </a>
+        </li>
+      );
+    })}
+  </ul>
+);
+
+const Legend: FC = () => (
+  <div class="legend">
+    <span>
+      <b style="color:var(--ok)">Al corriente</b>: pagado hasta este mes
+    </span>
+    <span>
+      <b style="color:var(--info)">Mes en curso</b>: falta pagar este mes; vence el último día
+    </span>
+    <span>
+      <b style="color:var(--info)">Pago parcial</b>: pagó una parte; se indica cuánto falta
+    </span>
+    <span>
+      <b style="color:var(--warn)">Con adeudos</b>: debe meses anteriores
+    </span>
+  </div>
+);
+
+export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, host, m }) => {
+  const r = m.report;
+  return (
+    <Layout title="Resumen" tab="resumen" buildingName={data.buildingName} term={data.term}>
+      <main>
+        <MonthSwitcher base="/" period={m.nav.period} prev={m.nav.prev} next={m.nav.next} eyebrow="Resumen del mes" />
+
+        <section class="card" aria-labelledby="fondos">
+          <h2 id="fondos" class="muted" style="font-size:1rem;font-weight:600">
+            Fondos disponibles
+          </h2>
+          <div class="big num">{formatCents(r.fondosDisponiblesCents)}</div>
+          <div class="small muted">{m.nav.isCurrent ? `al ${dayLong(today)}` : `al cierre del mes, ${dayLong(m.nav.asOf)}`}</div>
+          <dl class="lines">
+            <div>
+              <dt>Fondos a inicio de mes</dt>
+              <dd>{formatCents(r.fondosInicioCents)}</dd>
+            </div>
+            <div>
+              <dt>+ Cuotas pagadas en el mes</dt>
+              <dd class="plus">{formatCents(r.cuotasPagadasCents)}</dd>
+            </div>
+            <div>
+              <dt>− Gastos del mes</dt>
+              <dd class="minus">{formatCents(r.gastosCents)}</dd>
+            </div>
+          </dl>
+          <div class="pending">
+            <div class="row">
+              <span>Cuotas del mes aún no pagadas</span>
+              <b class="num">{formatCents(r.cuotasMesNoPagadasCents)}</b>
+            </div>
+            <div class="row">
+              <span>Cuotas anteriores aún no pagadas</span>
+              <b class="num">{formatCents(r.cuotasAnterioresNoPagadasCents)}</b>
+            </div>
+          </div>
+        </section>
+
+        <section class="stack" aria-labelledby="deptos">
+          <div class="row">
+            <h2 id="deptos">Departamentos</h2>
+            <span class="small muted">
+              {m.upToDate} al corriente · {m.owing} con pago pendiente
+            </span>
+          </div>
+          <ApartmentList rows={m.apartments} showPaid />
+          <Legend />
+        </section>
+
+        <section class="stack" aria-labelledby="gastos">
+          <h2 id="gastos">Gastos del mes</h2>
+          <div class="card tight stack">
+            {m.categories.length === 0 && <p class="muted" style="margin:0">Sin gastos registrados este mes.</p>}
+            {m.categories.map((c) => (
+              <div>
+                <div class="row">
+                  <span>{c.name}</span>
+                  <b class="num">{formatCents(c.cents)}</b>
+                </div>
+                <div class="bar">
+                  <span style={`width:${c.barPct}%`} />
+                </div>
+              </div>
+            ))}
+            {m.categories.length > 0 && m.emptyCategories.length > 0 && (
+              <p class="small muted" style="margin:0">
+                Sin gastos este mes en {m.emptyCategories.join(", ")}.
+              </p>
+            )}
+            <a class="btn" href={`/gastos?mes=${m.nav.period}`}>
+              Ver cada gasto
+            </a>
+          </div>
+        </section>
+
+        <section class="callout" aria-labelledby="compartir">
+          <div>
+            <h2 id="compartir">Abre esta página cuando quieras</h2>
+            <p>
+              Escribe <b>{host}</b> en el navegador. No necesitas cuenta ni contraseña.
+            </p>
+          </div>
+        </section>
+      </main>
+      <footer>
+        <span>Actualizado al {dayShortYear(today)}</span>
+        <a href="/app">Entrar (administración)</a>
+      </footer>
+    </Layout>
+  );
+};
+
+export const DeptosPage: FC<Common & { rows: ApartmentRow[] }> = ({ data, today, rows }) => (
+  <Layout title="Departamentos" tab="deptos" buildingName={data.buildingName} term={data.term}>
+    <main>
+      <section class="stack" aria-labelledby="deptos">
+        <div class="row">
+          <h2 id="deptos">Departamentos</h2>
+          <span class="small muted">al {dayShortYear(today)}</span>
+        </div>
+        <ApartmentList rows={rows} showPaid={false} />
+        <Legend />
+      </section>
+    </main>
+  </Layout>
+);
+
+const MONTH_LABEL: Record<DeptoModel["months"][number]["state"], string> = {
+  paid: "Pagado",
+  partial: "Parcial",
+  pending: "Pendiente",
+  owed: "Debe",
+  none: "—",
+};
+
+export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m }) => {
+  const detail = statusDetail(m.status);
+  const owed = m.status.kind === "mes-en-curso" || m.status.kind === "con-adeudos" ? m.status.owedCents : 0;
+  return (
+    <Layout
+      title={m.label}
+      tab="deptos"
+      buildingName={data.buildingName}
+      term={data.term}
+      header={
+        <header class="top detail">
+          <div class="wrap">
+            <a class="back" href="/deptos">
+              ‹ Departamentos
+            </a>
+            <h1>{m.label}</h1>
+            {m.feeCents !== null && <p class="sub">Cuota mensual: {formatCents(m.feeCents)}</p>}
+          </div>
+        </header>
+      }
+    >
+      <main>
+        <section class="card stack" aria-labelledby="estado">
+          <h2 id="estado" class="muted" style="font-size:.9rem;font-weight:600">
+            Estado al {dayLong(today)}
+          </h2>
+          <div>
+            <StatusPill status={m.status} large />
+          </div>
+          {owed > 0 && (
+            <div class="row">
+              <span>Por pagar</span>
+              <span class="num" style="font-size:1.65rem;font-weight:700">
+                {formatCents(owed)}
+              </span>
+            </div>
+          )}
+          {detail && owed === 0 && <p style="margin:0">{detail}</p>}
+        </section>
+
+        <section class="stack" aria-labelledby="meses">
+          <div class="row" style="align-items:center">
+            <h2 id="meses">Cuotas de {m.year}</h2>
+            <div style="display:flex;gap:4px">
+              {m.prevYear ? (
+                <a class="round" href={`/deptos/${m.number}?anio=${m.prevYear}`} aria-label={`Año ${m.prevYear}`}>
+                  ‹
+                </a>
+              ) : (
+                <span class="round" aria-disabled="true" />
+              )}
+              {m.nextYear ? (
+                <a class="round" href={`/deptos/${m.number}?anio=${m.nextYear}`} aria-label={`Año ${m.nextYear}`}>
+                  ›
+                </a>
+              ) : (
+                <span class="round" aria-disabled="true" />
+              )}
+            </div>
+          </div>
+          <ul class="months">
+            {m.months.map((mo) => (
+              <li class={mo.state}>
+                <div class="m">{monthShort(mo.period)}</div>
+                <div class="s">
+                  {mo.state === "paid" && <Icon name="check" size={14} />}
+                  {mo.state === "partial" || mo.state === "owed" || mo.state === "pending"
+                    ? `${MONTH_LABEL[mo.state]} ${formatCents(mo.remainingCents).replace(/\.00$/, "")}`
+                    : MONTH_LABEL[mo.state]}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section class="stack" aria-labelledby="pagos">
+          <h2 id="pagos">Pagos recibidos</h2>
+          {m.payments.length === 0 ? (
+            <p class="muted">Todavía no hay pagos registrados.</p>
+          ) : (
+            <ul class="list payments">
+              {m.payments.map((p) => (
+                <li>
+                  <div class="row" style="font-weight:700">
+                    <span>{dayShortYear(p.paidOn)}</span>
+                    <span class="num">{formatCents(p.amountCents)}</span>
+                  </div>
+                  {p.covers && <div class="small muted">{p.covers}</div>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p class="small muted" style="margin:0">
+            Cada pago se aplica primero a la cuota más antigua pendiente.
+          </p>
+        </section>
+      </main>
+    </Layout>
+  );
+};
+
+export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m }) => {
+  const base = m.categoryId === null ? "/gastos" : `/gastos?categoria=${m.categoryId}`;
+  const mes = `mes=${m.nav.period}`;
+  return (
+    <Layout title="Gastos" tab="gastos" buildingName={data.buildingName} term={data.term}>
+      <main>
+        <MonthSwitcher
+          base={base}
+          period={m.nav.period}
+          prev={m.nav.prev}
+          next={m.nav.next}
+          extra={
+            <div class="small muted">
+              Total gastado: <b style="color:var(--ink)">{formatCents(m.totalCents)}</b>
+            </div>
+          }
+        />
+
+        {m.categories.length > 1 && (
+          <nav class="chips" aria-label="Filtrar por categoría">
+            <a href={`/gastos?${mes}`} aria-current={m.categoryId === null ? "true" : undefined}>
+              Todos
+            </a>
+            {m.categories.map((c) => (
+              <a href={`/gastos?${mes}&categoria=${c.id}`} aria-current={c.active ? "true" : undefined}>
+                {c.name}
+              </a>
+            ))}
+          </nav>
+        )}
+
+        {m.expenses.length === 0 ? (
+          <p class="card muted">Sin gastos registrados en este mes.</p>
+        ) : (
+          <ul class="list">
+            {m.expenses.map((e) => (
+              <li class="expense">
+                <div class="row">
+                  <span style="font-weight:600">{e.title}</span>
+                  <b class="num" style="white-space:nowrap">
+                    {formatCents(e.amountCents)}
+                  </b>
+                </div>
+                <div class="meta">
+                  <span>
+                    {dayShort(e.spentOn)} · {e.category}
+                  </span>
+                  {e.hasReceipt && (
+                    <span style="display:inline-flex;align-items:center;gap:4px">
+                      <Icon name="lock" size={14} />
+                      Con comprobante
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {m.skips.length > 0 && (
+          <section class="skips" aria-labelledby="noaplica">
+            <h2 id="noaplica" class="eyebrow">
+              No se pagó este mes
+            </h2>
+            {m.skips.map((s) => (
+              <div>
+                <div class="row">
+                  <b>{s.title}</b>
+                  <span class="small muted">vencía {dayShort(s.dueOn)}</span>
+                </div>
+                <div>Motivo: “{s.reason}”</div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        <section class="callout" aria-labelledby="comprobantes">
+          <Icon name="lock" size={24} />
+          <div>
+            <h2 id="comprobantes">¿Dónde veo los comprobantes?</h2>
+            <p>
+              Los recibos llevan la dirección y datos personales, así que solo se ven con sesión. Si eres vecino y quieres verlos, pide acceso
+              a la administración.
+            </p>
+          </div>
+        </section>
+      </main>
+    </Layout>
+  );
+};
+
+export const BitacoraPage: FC<Common> = ({ data }) => (
+  <Layout title="Bitácora" tab="bitacora" buildingName={data.buildingName} term={data.term}>
+    <main>
+      <section class="stack" aria-labelledby="bitacora">
+        <h2 id="bitacora">Bitácora de actividades</h2>
+        {data.activities.length === 0 ? (
+          <p class="card muted">Todavía no hay actividades registradas.</p>
+        ) : (
+          <ul class="list">
+            {data.activities.map((a) => (
+              <li class="expense">
+                <span style="font-weight:600">{a.description}</span>
+                <span class="small muted">{dayLong(a.doneOn)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </main>
+  </Layout>
+);
+
+export const NotFoundPage: FC<{ buildingName: string }> = ({ buildingName }) => (
+  <Layout title="No encontrado" tab={null} buildingName={buildingName} term={null}>
+    <main>
+      <section class="card stack">
+        <h2>No encontramos esa página</h2>
+        <a class="btn" href="/">
+          Ir al resumen
+        </a>
+      </section>
+    </main>
+  </Layout>
+);
