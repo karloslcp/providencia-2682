@@ -4,12 +4,15 @@ import { accessToken, verifyAccess } from "./auth/access";
 import { todayIn } from "./domain/dates";
 import { formatCents, parseCents } from "./domain/money";
 import { monthlyReport } from "./domain/report";
-import { checkFiles, FormError, validateExpense, validatePayment, voidReason } from "./domain/forms";
+import { checkFiles, FormError, validateExpense, validateFeeChange, validateOccurrence, validatePayment, validateRecurring, voidReason } from "./domain/forms";
+import { billsToShow, expectedAmount, skipReason, type RecurringBill } from "./domain/recurring";
 import { termEndNotice } from "./domain/handover";
 import { canRecord } from "./domain/roles";
 import { addAttachments, loadFormOptions, loadRecent, recordExpense, recordPayment, voidRecord } from "./db/records";
 import { addUser, AdminError, createFirstTerm, loadAdminState, setTenantNames, setTermEndMonth, updateUser } from "./db/admin";
 import { createMonthlyCharges } from "./db/charges";
+import { applyFeeChange, loadFees, previewFeeChange } from "./db/fees";
+import { loadRecurring, payOccurrence, saveRecurring, skipOccurrence, weeklySalaryFor, type RecurringState } from "./db/recurring";
 import { loadEmployees, loadPrivateExtras } from "./db/private";
 import { loadPublicData } from "./db/public";
 import { loadViewer, type Viewer } from "./db/session";
@@ -17,6 +20,8 @@ import { ExpensePage, NoAccessPage, PersonalPage, UsuariosPage } from "./views/a
 import { STYLES } from "./views/styles";
 import { CLIENT_JS } from "./views/client";
 import { GastoPage, InicioPage, PagoDetailPage, PagoPage, PaymentPreviewFragment, type PaymentDetail } from "./views/record";
+import { CuotasConfirmPage, CuotasPage } from "./views/fees";
+import { RecurrenteFormPage, RecurrentesPage } from "./views/recurring";
 import { BitacoraPage, DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
 import { apartmentRows, deptoModel, gastosModel, pickPeriod, previewPayment, resumenModel } from "./views/model";
 
@@ -241,11 +246,28 @@ app.get("/app/inicio", async (c) => {
   const v = c.get("viewer");
   if (v.role === "vecino") return c.redirect("/app/", 303);
   const t = today(c.env);
-  const [data, state, recent] = await Promise.all([loadPublicData(c.env.DB), loadAdminState(c.env.DB), loadRecent(c.env.DB)]);
+  const [data, state, recent, recurring] = await Promise.all([
+    loadPublicData(c.env.DB),
+    loadAdminState(c.env.DB),
+    loadRecent(c.env.DB),
+    loadRecurring(c.env.DB),
+  ]);
   const m = resumenModel(data, t.slice(0, 7), t);
   const notice = state.openTerm ? termEndNotice(state.termEndMonth, state.openTerm.startedAt.slice(0, 10), t) : null;
+  const due = billsToShow(recurring.bills, t).map((d) => ({ ...d, expectedCents: expectedFor(recurring, d.bill) }));
   return c.html(
-    <InicioPage data={data} viewer={v} m={m} notice={notice} recent={recent} canRecord={canRecord(v.role, v.handoverPending)} ok={c.req.query("ok")} />,
+    <InicioPage
+      data={data}
+      viewer={v}
+      m={m}
+      notice={notice}
+      recent={recent}
+      due={due}
+      todayIso={t}
+      canRecord={canRecord(v.role, v.handoverPending)}
+      ok={c.req.query("ok")}
+      error={c.req.query("error")}
+    />,
   );
 });
 
@@ -385,6 +407,180 @@ app.post("/app/gastos/:id{[0-9]+}/anular", recorder, async (c) => {
   } catch (e) {
     if (!(e instanceof FormError)) throw e;
     return c.redirect(`/app/gastos/${id}?error=${encodeURIComponent(e.message)}`, 303);
+  }
+});
+
+// ----------------------------------------------------- recurring bills
+
+const expectedFor = (state: RecurringState, bill: RecurringBill) => expectedAmount(bill, weeklySalaryFor(state, bill));
+const earliestDate = async (db: D1Database) =>
+  String((await db.prepare("SELECT opening_date FROM settings WHERE id = 1").first<{ opening_date: string }>())?.opening_date ?? "2000-01-01");
+const backToInicio = (c: Context<AppEnv>, key: "ok" | "error", message: string) =>
+  c.redirect(`/app/inicio?${key}=${encodeURIComponent(message)}#por-pagar`, 303);
+/** Admin pages a tenant without the role has no use for. */
+const notVecino = async (c: Context<AppEnv>, next: () => Promise<void>) => {
+  if (c.get("viewer").role === "vecino") return c.redirect("/app/", 303);
+  await next();
+};
+
+app.post("/app/recurrentes/:id{[0-9]+}/pagar", recorder, async (c) => {
+  const t = today(c.env);
+  const { form, files } = await formOf(c);
+  const recurring = await loadRecurring(c.env.DB);
+  const bill = recurring.bills.find((b) => b.id === Number(c.req.param("id")) && b.active);
+  if (!bill) return backToInicio(c, "error", "Ese pago recurrente no existe o está pausado.");
+  let id: number;
+  try {
+    const o = validateOccurrence(form, { nextDueOn: bill.nextDueOn, expected: expectedFor(recurring, bill), today: t, earliest: await earliestDate(c.env.DB) });
+    checkFiles(files);
+    id = await payOccurrence(c.env.DB, c.get("viewer"), bill, o);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return backToInicio(c, "error", e.message);
+  }
+  try {
+    await addAttachments(c.env.DB, c.env.RECEIPTS, c.get("viewer"), id, files);
+  } catch (err) {
+    console.error(`Comprobantes del gasto ${id}: ${(err as Error).message}`);
+    return c.redirect(`/app/gastos/${id}?error=${encodeURIComponent("El pago se guardó, pero el recibo no se pudo subir. Inténtalo de nuevo aquí.")}`, 303);
+  }
+  return backToInicio(c, "ok", `Registrado: ${bill.title}.`);
+});
+
+app.post("/app/recurrentes/:id{[0-9]+}/no-aplica", recorder, async (c) => {
+  const { form } = await formOf(c);
+  const recurring = await loadRecurring(c.env.DB);
+  const bill = recurring.bills.find((b) => b.id === Number(c.req.param("id")) && b.active);
+  if (!bill) return backToInicio(c, "error", "Ese pago recurrente no existe o está pausado.");
+  try {
+    if (form.vence !== bill.nextDueOn) throw new FormError("Ese pago ya se había registrado. Revisa la lista de nuevo.");
+    let reason: string;
+    try {
+      reason = skipReason(form.motivo ?? "");
+    } catch (e) {
+      throw new FormError((e as Error).message);
+    }
+    await skipOccurrence(c.env.DB, c.get("viewer"), bill, bill.nextDueOn, reason);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return backToInicio(c, "error", e.message);
+  }
+  return backToInicio(c, "ok", `“No aplica” registrado: ${bill.title}.`);
+});
+
+app.get("/app/recurrentes", notVecino, async (c) => {
+  const v = c.get("viewer");
+  const [data, recurring] = await Promise.all([loadPublicData(c.env.DB), loadRecurring(c.env.DB)]);
+  return c.html(
+    <RecurrentesPage
+      data={data}
+      viewer={v}
+      bills={recurring.bills.map((bill) => ({ bill, expectedCents: expectedFor(recurring, bill) }))}
+      canEdit={canRecord(v.role, v.handoverPending)}
+      ok={c.req.query("ok")}
+    />,
+  );
+});
+
+const billValues = (b: RecurringBill): Record<string, string> => ({
+  titulo: b.title,
+  beneficiario: String(b.payeeId),
+  categoria: String(b.categoryId),
+  descripcion: b.publicDescription,
+  monto_tipo: b.amountCents === null ? "varia" : "fijo",
+  monto: b.amountCents === null ? "" : (b.amountCents / 100).toFixed(2),
+  cada: String(b.every),
+  unidad: b.unit,
+  proximo: b.nextDueOn,
+  aviso: String(b.remindDaysBefore),
+  activo: b.active ? "1" : "0",
+});
+
+const recurringForm = async (c: Context<AppEnv>, id: number | null, values: Record<string, string>, error?: string) => {
+  const [data, options] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB)]);
+  return c.html(<RecurrenteFormPage data={data} viewer={c.get("viewer")} options={options} id={id} values={values} error={error} />, error ? 400 : 200);
+};
+
+app.get("/app/recurrentes/nuevo", recorder, (c) => recurringForm(c, null, { unidad: "month", cada: "1", aviso: "3", proximo: today(c.env) }));
+
+app.get("/app/recurrentes/:id{[0-9]+}", recorder, async (c) => {
+  const bill = (await loadRecurring(c.env.DB)).bills.find((b) => b.id === Number(c.req.param("id")));
+  if (!bill) return c.html(<NotFoundPage buildingName="Providencia 2682" />, 404);
+  return recurringForm(c, bill.id, billValues(bill));
+});
+
+const saveBill = async (c: Context<AppEnv>, id: number | null) => {
+  const { form } = await formOf(c);
+  const options = await loadFormOptions(c.env.DB);
+  try {
+    const r = validateRecurring(form, {
+      categoryIds: options.categories.map((x) => x.id),
+      payeeIds: options.payees.map((x) => x.id),
+      today: today(c.env),
+    });
+    await saveRecurring(c.env.DB, c.get("viewer"), id, r);
+    return c.redirect(`/app/recurrentes?ok=${encodeURIComponent("Pago recurrente guardado.")}`, 303);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return recurringForm(c, id, form, e.message);
+  }
+};
+app.post("/app/recurrentes/nuevo", recorder, (c) => saveBill(c, null));
+app.post("/app/recurrentes/:id{[0-9]+}", recorder, (c) => saveBill(c, Number(c.req.param("id"))));
+
+// ---------------------------------------------------------------- fees
+
+const feesPage = async (c: Context<AppEnv>, values: Record<string, string>, error?: string) => {
+  const v = c.get("viewer");
+  const [data, state] = await Promise.all([loadPublicData(c.env.DB), loadFees(c.env.DB)]);
+  return c.html(
+    <CuotasPage
+      data={data}
+      viewer={v}
+      state={state}
+      current={today(c.env).slice(0, 7)}
+      canEdit={canRecord(v.role, v.handoverPending)}
+      values={values}
+      ok={c.req.query("ok")}
+      error={error ?? c.req.query("error")}
+    />,
+    error ? 400 : 200,
+  );
+};
+
+app.get("/app/cuotas", notVecino, (c) => feesPage(c, {}));
+
+app.post("/app/cuotas/editar", recorder, async (c) => feesPage(c, (await formOf(c)).form));
+
+app.post("/app/cuotas/revisar", recorder, async (c) => {
+  const { form } = await formOf(c);
+  const current = today(c.env).slice(0, 7);
+  const [data, state] = await Promise.all([loadPublicData(c.env.DB), loadFees(c.env.DB)]);
+  try {
+    const change = validateFeeChange(form, { apartmentIds: state.apartments.map((a) => a.id), currentPeriod: current });
+    const { rows } = previewFeeChange(state, change);
+    return c.html(<CuotasConfirmPage data={data} viewer={c.get("viewer")} state={state} change={change} rows={rows} current={current} values={form} />);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return feesPage(c, form, e.message);
+  }
+});
+
+app.post("/app/cuotas", recorder, async (c) => {
+  const { form } = await formOf(c);
+  const current = today(c.env).slice(0, 7);
+  const state = await loadFees(c.env.DB);
+  try {
+    const change = validateFeeChange(form, { apartmentIds: state.apartments.map((a) => a.id), currentPeriod: current });
+    const replaced = await applyFeeChange(c.env.DB, c.get("viewer"), change, current);
+    // An apartment that was exempt this month and now pays gets its charge here.
+    if (change.from === current) await createMonthlyCharges(c.env.DB, current);
+    const message =
+      replaced === 0 ? "Cuota guardada." : replaced === 1 ? "Cuota guardada. Se actualizó 1 cuota de este mes." : `Cuota guardada. Se actualizaron ${replaced} cuotas de este mes.`;
+    return c.redirect(`/app/cuotas?ok=${encodeURIComponent(message)}`, 303);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return feesPage(c, form, e.message);
   }
 });
 

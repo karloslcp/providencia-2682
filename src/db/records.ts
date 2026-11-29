@@ -1,4 +1,5 @@
 import { FILE_TYPES, type ExpenseInput, type PaymentInput } from "../domain/forms";
+import { nextDue, type RecurrenceUnit } from "../domain/recurring";
 import { audit } from "./admin";
 import type { Viewer } from "./session";
 
@@ -98,10 +99,19 @@ export async function voidRecord(db: D1Database, by: Viewer, table: "payments" |
   const before = await db.prepare(`SELECT * FROM ${table} WHERE id = ? AND voided_at IS NULL`).bind(id).first();
   if (!before) return false;
   const at = new Date().toISOString();
-  await db.batch([
+  const statements = [
     db.prepare(`UPDATE ${table} SET voided_at = ?, void_reason = ? WHERE id = ? AND voided_at IS NULL`).bind(at, reason, id),
     audit(db, by.email, "void", table, String(id), before, { voidedAt: at, voidReason: reason }),
-  ]);
+  ];
+  // A voided recurring payment is pending again, if it was the latest one.
+  if (table === "expenses" && before.recurring_expense_id !== null) {
+    const bill = await db.prepare("SELECT * FROM recurring_expenses WHERE id = ?").bind(before.recurring_expense_id).first<Record<string, unknown>>();
+    const dueOn = String(before.due_on);
+    if (bill && String(bill.next_due_on) === nextDue(dueOn, { every: Number(bill.every), unit: bill.unit as RecurrenceUnit, startsOn: String(bill.starts_on) })) {
+      statements.push(db.prepare("UPDATE recurring_expenses SET next_due_on = ? WHERE id = ?").bind(dueOn, Number(bill.id)));
+    }
+  }
+  await db.batch(statements);
   return true;
 }
 
