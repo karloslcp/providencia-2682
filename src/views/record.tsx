@@ -9,6 +9,7 @@ import { Flash } from "./app";
 import { Layout, StatusPill, statusDetail } from "./components";
 import { dayLong, dayShortYear, monthLower } from "./format";
 import type { PaymentPreview, ResumenModel } from "./model";
+import { BillsSection, type DueBill } from "./recurring";
 
 export const PausedNotice: FC = () => (
   <p class="notice err" role="alert">
@@ -22,9 +23,12 @@ export const InicioPage: FC<{
   m: ResumenModel;
   notice: TermEndNotice | null;
   recent: RecentRecord[];
+  due: DueBill[];
+  todayIso: IsoDate;
   canRecord: boolean;
   ok?: string;
-}> = ({ data, viewer, m, notice, recent, canRecord, ok }) => {
+  error?: string;
+}> = ({ data, viewer, m, notice, recent, due, todayIso, canRecord, ok, error }) => {
   const owing = m.apartments.filter((a) => a.status.kind === "mes-en-curso" || a.status.kind === "con-adeudos");
   const r = m.report;
   const collected = r.cuotasPagadasCents;
@@ -32,7 +36,7 @@ export const InicioPage: FC<{
   return (
     <Layout title="Administración" tab="inicio" buildingName={data.buildingName} term={data.term} viewer={viewer}>
       <main>
-        <Flash ok={ok} />
+        <Flash ok={ok} error={error} />
         {!canRecord && <PausedNotice />}
         {notice && viewer.holdsTerm && (
           <section class="card stack" style="background:var(--warn-bg);border-color:#E7B48A">
@@ -54,6 +58,8 @@ export const InicioPage: FC<{
             + Gasto
           </a>
         </div>
+
+        <BillsSection due={due} todayIso={todayIso} canRecord={canRecord} />
 
         <section class="card stack" aria-labelledby="cobranza">
           <h2 id="cobranza">Cobranza de {monthLower(m.nav.period)}</h2>
@@ -113,6 +119,15 @@ export const InicioPage: FC<{
             </ul>
           )}
         </section>
+
+        <nav class="grid2" aria-label="Configuración">
+          <a class="btn" href="/app/cuotas">
+            Cuotas
+          </a>
+          <a class="btn" href="/app/recurrentes">
+            Pagos recurrentes
+          </a>
+        </nav>
       </main>
     </Layout>
   );
@@ -304,7 +319,7 @@ export const GastoPage: FC<{
           Comprobantes <span class="small muted" style="font-weight:400">(fotos o PDF; solo con sesión)</span>
           <input name="archivos" type="file" accept="image/*,application/pdf" multiple capture="environment" />
         </label>
-        <p class="small muted" id="archivos-info" style="margin:0" />
+        <p class="small muted archivos-info" style="margin:0" />
         <section class="card stack" style="border-style:dashed">
           <span class="eyebrow">Así se verá en público</span>
           <b id="vista-publica">—</b>

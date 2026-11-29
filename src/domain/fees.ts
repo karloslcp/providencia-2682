@@ -93,3 +93,22 @@ export function planFeeChange(
     }
   }
 }
+
+/** The fee rows as they'll be once a plan is written (a row for the same month replaces the old one). */
+export function applyPlan(
+  state: { buildingFees: readonly BuildingFee[]; overrides: readonly FeeOverride[] },
+  plan: FeeChangePlan,
+): { buildingFees: BuildingFee[]; overrides: FeeOverride[] } {
+  return {
+    buildingFees: [
+      ...state.buildingFees.filter((f) => !plan.buildingFees.some((p) => p.effectiveFrom === f.effectiveFrom)),
+      ...plan.buildingFees,
+    ],
+    overrides: [
+      ...state.overrides.filter(
+        (o) => !plan.overrides.some((p) => p.apartmentId === o.apartmentId && p.effectiveFrom === o.effectiveFrom),
+      ),
+      ...plan.overrides,
+    ],
+  };
+}

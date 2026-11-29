@@ -116,6 +116,12 @@ button.secondary{min-height:48px;border:1px solid var(--line-strong);border-radi
 details.card summary{cursor:pointer;font-weight:700;min-height:32px}
 label.choice{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 10px;font-size:.92rem;white-space:nowrap;border:1px solid var(--line-strong);border-radius:12px;background:#fff;font-weight:600}
 label.choice:has(input:checked){border:2px solid var(--brand);background:var(--brand-tint)}
+label.choice.wrap{white-space:normal;min-height:56px;padding:8px 12px;width:100%;box-sizing:border-box}
+[hidden]{display:none!important}
+.bill label.choice{font-size:.85rem;padding:0 8px;gap:6px;min-height:48px}
+.block{display:block;font-weight:400}
+.bill.overdue{border:2px solid var(--warn)}
+details>summary{cursor:pointer;padding:6px 0}
 a.big-btn{min-height:64px;background:var(--brand);color:#fff;font-size:1rem;border:0;white-space:nowrap;padding:0 10px}
 a.big-btn:hover{color:#fff;background:var(--brand-dark)}
 a[aria-disabled=true]{pointer-events:none;opacity:.45}
