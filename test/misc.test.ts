@@ -18,8 +18,8 @@ describe("dates", () => {
   });
 
   it("completed years count like birthdays", () => {
-    expect(completedYears("2002-01-01", "2026-11-19")).toBe(24);
-    expect(completedYears("2002-01-01", "2027-01-01")).toBe(25);
+    expect(completedYears("2003-04-01", "2027-03-31")).toBe(23);
+    expect(completedYears("2003-04-01", "2027-04-01")).toBe(24);
   });
 
   it("today is taken in Guadalajara's time zone", () => {
@@ -43,14 +43,20 @@ describe("benefits (LFT)", () => {
     expect([1, 2, 5, 6, 10, 11, 16, 21, 24, 25, 26].map(vacationDays)).toEqual([12, 14, 20, 22, 22, 24, 26, 28, 28, 28, 30]);
   });
 
-  it("Martín in 2026: matches the Sheet's daily salary and aguinaldo, with 28 vacation days instead of 26", () => {
-    const b = benefits(120_000, "2002-01-01", "2026-11-19");
-    expect(b.years).toBe(24);
-    expect(b.dailyCents).toBe(17_143); // $171.43
-    expect(b.aguinaldoCents).toBe(257_145); // $2,571.45, as in the Sheet
+  it("23 years of service: 28 vacation days, daily salary rounded to centavos first", () => {
+    // A made-up employee: $1,050 a week since 2003-04-01.
+    const b = benefits(105_000, "2003-04-01", "2026-11-19");
+    expect(b.years).toBe(23);
+    expect(b.dailyCents).toBe(15_000); // $150.00
+    expect(b.aguinaldoCents).toBe(225_000); // 15 days
     expect(b.vacationDays).toBe(28);
-    expect(b.vacationPayCents).toBe(480_004); // the Sheet paid 26 days: $4,457.18
-    expect(b.primaVacacionalCents).toBe(120_001);
+    expect(b.vacationPayCents).toBe(420_000);
+    expect(b.primaVacacionalCents).toBe(105_000); // 25%
+  });
+
+  it("rounds the daily salary before multiplying, as the Sheet does", () => {
+    // $1,000 a week is $142.857… a day: $142.86 × 15 = $2,142.90, not $2,142.86.
+    expect(benefits(100_000, "2020-01-01", "2026-01-01").aguinaldoCents).toBe(214_290);
   });
 });
 
