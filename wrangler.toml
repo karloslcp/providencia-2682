@@ -26,4 +26,4 @@ TIMEZONE = "America/Mexico_City"
 # Cloudflare Access team domain and application audience tag, from the Zero Trust
 # dashboard (docs/deploy.md, step 6.5). Not secrets, but specific to your account.
 ACCESS_TEAM_DOMAIN = "https://summer-block-1c39.cloudflareaccess.com"
-ACCESS_AUD = "REPLACE_WITH_APPLICATION_AUD_TAG"
+ACCESS_AUD = "18e4730837bd6139b44180f58eb040aa977596744c5f6b6f87cb278d3a779140"
