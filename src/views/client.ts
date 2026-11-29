@@ -85,5 +85,24 @@ export const CLIENT_JS = `
     Array.prototype.forEach.call(cuota.tipo, function (r) { r.addEventListener("change", toggle); });
     toggle();
   }
+
+  // Handover: how what's handed over compares to the records, while typing.
+  var entrega = document.getElementById("entrega");
+  if (entrega) {
+    var expected = Number(document.getElementById("entrega-esperado").getAttribute("data-cents"));
+    var dif = document.getElementById("entrega-dif");
+    var cents = function (v) { var n = Number(String(v || "").replace(/[$,\\s]/g, "")); return isFinite(n) ? Math.round(n * 100) : NaN; };
+    var money = function (c) { return (c / 100).toLocaleString("es-MX", { style: "currency", currency: "MXN" }); };
+    var update = function () {
+      var total = cents(entrega.efectivo.value) + cents(entrega.transferencia.value);
+      if (isNaN(total)) { dif.textContent = ""; return; }
+      var d = total - expected;
+      dif.textContent = "Total: " + money(total) + (d === 0 ? " · coincide con los registros" : d < 0 ? " · faltan " + money(-d) : " · sobran " + money(d));
+      dif.style.color = d === 0 ? "var(--ok)" : "var(--warn)";
+    };
+    entrega.efectivo.addEventListener("input", update);
+    entrega.transferencia.addEventListener("input", update);
+    update();
+  }
 })();
 `;

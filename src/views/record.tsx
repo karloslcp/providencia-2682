@@ -45,7 +45,7 @@ export const InicioPage: FC<{
               {notice.daysLeft >= 0
                 ? `El cambio de administración es a más tardar el ${dayLong(notice.endsOn)} (faltan ${notice.daysLeft} días).`
                 : `El cambio de administración era el ${dayLong(notice.endsOn)}, hace ${-notice.daysLeft} días.`}{" "}
-              Cuando se elija a quien sigue, prepara la entrega de fondos.
+              Cuando se elija a quien sigue, <a href="/app/entrega">prepara la entrega de fondos</a>.
             </p>
           </section>
         )}
@@ -127,6 +127,16 @@ export const InicioPage: FC<{
           <a class="btn" href="/app/recurrentes">
             Pagos recurrentes
           </a>
+          {(viewer.holdsTerm || viewer.role === "superadmin") && (
+            <>
+              <a class="btn" href="/app/suplentes">
+                Suplentes
+              </a>
+              <a class="btn" href="/app/entrega">
+                Entrega
+              </a>
+            </>
+          )}
         </nav>
       </main>
     </Layout>
