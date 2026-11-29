@@ -44,6 +44,7 @@ describe("benefits (LFT)", () => {
   });
 
   it("23 years of service: 28 vacation days, daily salary rounded to centavos first", () => {
+    // A made-up employee: $1,050 a week since 2003-04-01.
     const b = benefits(105_000, "2003-04-01", "2026-11-19");
     expect(b.years).toBe(23);
     expect(b.dailyCents).toBe(15_000); // $150.00
@@ -51,6 +52,11 @@ describe("benefits (LFT)", () => {
     expect(b.vacationDays).toBe(28);
     expect(b.vacationPayCents).toBe(420_000);
     expect(b.primaVacacionalCents).toBe(105_000); // 25%
+  });
+
+  it("rounds the daily salary before multiplying, as the Sheet does", () => {
+    // $1,000 a week is $142.857… a day: $142.86 × 15 = $2,142.90, not $2,142.86.
+    expect(benefits(100_000, "2020-01-01", "2026-01-01").aguinaldoCents).toBe(214_290);
   });
 });
 
