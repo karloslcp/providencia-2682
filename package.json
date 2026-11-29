@@ -11,6 +11,10 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "import:sheet": "tsx scripts/import-sheet.ts"
   },
+  "allowScripts": {
+    "esbuild": true,
+    "workerd": true
+  },
   "dependencies": {
     "hono": "^4.13.23"
   },
