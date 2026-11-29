@@ -35,6 +35,8 @@ interface ImportConfig {
   /** What the public site shows instead of a person's name. Editable in the app later. */
   publicLabels: Record<string, string>;
   employee: { name: string; startDate: IsoDate };
+  /** Month (1–12) when building-admin terms usually change hands, as agreed in assembly. Optional. */
+  termEndMonth?: number;
   /**
    * Bills that repeat, by payee. Next due dates come from the last payment.
    * Amounts are left empty: the employee's comes from the current salary,
@@ -106,6 +108,10 @@ const config = JSON.parse(readFileSync(configPath, "utf8")) as ImportConfig;
 const PUBLIC_LABELS = config.publicLabels;
 const EMPLOYEE = config.employee;
 const RECURRING = config.recurring;
+if (config.termEndMonth !== undefined && !(Number.isInteger(config.termEndMonth) && config.termEndMonth >= 1 && config.termEndMonth <= 12)) {
+  console.error(`termEndMonth debe ser un mes del 1 al 12, no ${config.termEndMonth}.`);
+  process.exit(1);
+}
 const today = todayIn("America/Mexico_City");
 
 const cuotasRows = (await readSheet(file, "Cuotas de Mantenimiento")) as Row[];
@@ -337,7 +343,7 @@ const lines: string[] = [
   "-- applied and no data besides the seed (settings, apartments, categories).",
   `-- Source: ${file} · until ${until} · generated ${new Date().toISOString()}`,
   "",
-  `UPDATE settings SET opening_balance_cents = 0, opening_date = '${firstMonth}-01' WHERE id = 1;`,
+  `UPDATE settings SET opening_balance_cents = 0, opening_date = '${firstMonth}-01', term_end_month = ${config.termEndMonth ?? "NULL"} WHERE id = 1;`,
   "",
   "-- Fees",
   `INSERT INTO building_fees (amount_cents, effective_from, created_by) VALUES (${standardCents}, '${firstPeriod}', 'import');`,
