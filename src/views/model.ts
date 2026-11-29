@@ -212,3 +212,32 @@ export function gastosModel(data: PublicData, period: Period, today: IsoDate, ca
     skips: data.skips.filter((s) => periodOf(s.dueOn) === period),
   };
 }
+
+export interface PaymentPreview {
+  lines: { label: string; cents: Cents }[];
+  creditCents: Cents;
+  statusAfter: ApartmentStatus;
+}
+
+/**
+ * What a payment about to be recorded would cover: applied, like every
+ * payment, to the oldest unpaid charge first.
+ */
+export function previewPayment(data: PublicData, apartmentId: number, amountCents: Cents, paidOn: IsoDate, today: IsoDate): PaymentPreview {
+  const current = periodOf(today);
+  const charges = data.charges.filter((c) => c.apartmentId === apartmentId && c.period <= current);
+  const payments = [...data.payments.filter((p) => p.apartmentId === apartmentId && p.paidOn <= today), { id: -1, apartmentId, paidOn, amountCents }];
+  const ledger = allocate(charges, payments);
+  const byId = new Map(charges.map((c) => [c.id, c]));
+  const mine = ledger.allocations.filter((a) => a.paymentId === -1);
+  const used = mine.reduce((s, a) => s + a.cents, 0);
+  return {
+    lines: mine.map((a) => {
+      const c = byId.get(a.chargeId)!;
+      const whole = a.cents === c.amountCents;
+      return { label: `${whole ? "" : "Parte de "}${monthLower(c.period)}`, cents: a.cents };
+    }),
+    creditCents: amountCents - used,
+    statusAfter: apartmentStatus(charges, payments, today),
+  };
+}

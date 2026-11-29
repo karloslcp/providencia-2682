@@ -7,6 +7,7 @@ import type { EmployeeView, PrivateExtras } from "../db/private";
 import type { PublicData, PublicExpense } from "../db/public";
 import type { Viewer } from "../db/session";
 import { Layout } from "./components";
+import { VoidForm } from "./record";
 import { dayLong, dayShortYear, MONTH_NAMES } from "./format";
 
 const METHOD = (m: string | null | undefined) => (m === "transfer" ? "Transferencia" : m === "cash" ? "Efectivo" : "Sin indicar");
@@ -51,13 +52,22 @@ export const NoAccessPage: FC<{ email: string | null; reason: string }> = ({ ema
   </Layout>
 );
 
-export const ExpensePage: FC<{ data: PublicData; priv: PrivateExtras; viewer: Viewer; e: PublicExpense }> = ({ data, priv, viewer, e }) => {
+export const ExpensePage: FC<{ data: PublicData; priv: PrivateExtras; viewer: Viewer; e: PublicExpense; canRecord: boolean; ok?: string; error?: string }> = ({
+  data,
+  priv,
+  viewer,
+  e,
+  canRecord,
+  ok,
+  error,
+}) => {
   const info = priv.expenses.get(e.id);
   const files = priv.attachments.get(e.id) ?? [];
   return (
     <Layout title={e.title} tab="gastos" buildingName={data.buildingName} term={data.term} viewer={viewer}>
       <main>
         <a href={`/app/gastos?mes=${e.spentOn.slice(0, 7)}`}>‹ Gastos de ese mes</a>
+        <Flash ok={ok} error={error} />
         <section class="card stack">
           <h2>{e.title}</h2>
           <div class="big num" style="font-size:2rem">
@@ -106,7 +116,19 @@ export const ExpensePage: FC<{ data: PublicData; priv: PrivateExtras; viewer: Vi
               )}
             </div>
           )}
+          {canRecord && (
+            <form method="post" action={`/app/gastos/${e.id}/comprobantes`} enctype="multipart/form-data" class="stack" id="gasto-archivos">
+              <label class="field">
+                Agregar comprobantes
+                <input name="archivos" type="file" accept="image/*,application/pdf" multiple required />
+              </label>
+              <button class="secondary" type="submit">
+                Subir
+              </button>
+            </form>
+          )}
         </section>
+        {canRecord && <VoidForm action={`/app/gastos/${e.id}/anular`} what="este gasto" />}
       </main>
     </Layout>
   );
