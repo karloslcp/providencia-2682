@@ -1,4 +1,5 @@
 import { addDays, addMonths, daysBetween, type IsoDate } from "./dates";
+import type { Cents } from "./money";
 
 export type RecurrenceUnit = "day" | "week" | "month";
 
@@ -47,4 +48,68 @@ export function reminderState(nextDueOn: IsoDate, remindDaysBefore: number, toda
   if (daysLeft === 0) return { kind: "due-today" };
   if (daysLeft <= remindDaysBefore) return { kind: "upcoming", daysLeft };
   return { kind: "later" };
+}
+
+export interface RecurringBill extends Recurrence {
+  id: number;
+  /** Logged-in only: may contain a person's name ("Nombre · salario semanal"). */
+  title: string;
+  publicDescription: string;
+  payeeId: number;
+  payeeName: string;
+  publicLabel: string;
+  categoryId: number;
+  employeeId: number | null;
+  /** Fixed amount; null when it varies (water, electricity) or comes from a salary. */
+  amountCents: Cents | null;
+  nextDueOn: IsoDate;
+  remindDaysBefore: number;
+  active: boolean;
+  /** How the last occurrence was paid, to preselect it next time. */
+  lastMethod: "cash" | "transfer" | null;
+}
+
+/** The weekly salary in effect on a date, or null before the first one. */
+export function salaryOn(salaries: readonly { weeklyCents: Cents; effectiveFrom: IsoDate }[], date: IsoDate): Cents | null {
+  let best: { weeklyCents: Cents; effectiveFrom: IsoDate } | undefined;
+  for (const s of salaries) if (s.effectiveFrom <= date && (!best || s.effectiveFrom > best.effectiveFrom)) best = s;
+  return best?.weeklyCents ?? null;
+}
+
+/**
+ * What an occurrence should cost, when the app can know it: the fixed amount,
+ * or for an employee paid by the week, the salary in effect on the due date
+ * times the number of weeks. Null means "ask for the amount".
+ */
+export function expectedAmount(
+  bill: Pick<RecurringBill, "amountCents" | "employeeId" | "every" | "unit">,
+  weeklySalary: Cents | null,
+): Cents | null {
+  if (bill.amountCents !== null) return bill.amountCents;
+  if (bill.employeeId !== null && bill.unit === "week" && weeklySalary !== null) return weeklySalary * bill.every;
+  return null;
+}
+
+export interface BillToShow<B> {
+  bill: B;
+  state: Exclude<ReminderState, { kind: "later" }>;
+}
+
+/** Active bills that need attention, the most urgent first: overdue (oldest first), due today, then upcoming. */
+export function billsToShow<B extends Pick<RecurringBill, "nextDueOn" | "remindDaysBefore" | "active">>(
+  bills: readonly B[],
+  today: IsoDate,
+): BillToShow<B>[] {
+  const out: BillToShow<B>[] = [];
+  for (const bill of bills) {
+    if (!bill.active) continue;
+    const state = reminderState(bill.nextDueOn, bill.remindDaysBefore, today);
+    if (state.kind !== "later") out.push({ bill, state });
+  }
+  return out.sort((a, b) => (a.bill.nextDueOn < b.bill.nextDueOn ? -1 : a.bill.nextDueOn > b.bill.nextDueOn ? 1 : 0));
+}
+
+export function frequencyLabel(every: number, unit: RecurrenceUnit): string {
+  const names = { day: ["día", "días"], week: ["semana", "semanas"], month: ["mes", "meses"] } as const;
+  return every === 1 ? `Cada ${names[unit][0]}` : `Cada ${every} ${names[unit][1]}`;
 }
