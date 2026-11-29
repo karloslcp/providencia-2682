@@ -5,9 +5,10 @@ compatibility_date = "2026-11-01"
 # The first deploy creates the DNS record and certificate for the domain.
 routes = [{ pattern = "providencia2682.fyi", custom_domain = true }]
 
-# Monthly charges are created at 06:05 UTC on the 1st (00:05 in Guadalajara).
+# Daily at 06:05 UTC (00:05 in Guadalajara): creates the month's charges on
+# the 1st, and catches up any day if a run was missed. Harmless otherwise.
 [triggers]
-crons = ["5 6 1 * *"]
+crons = ["5 6 * * *"]
 
 [[d1_databases]]
 binding = "DB"
