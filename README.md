@@ -19,7 +19,10 @@ Everything runs on Cloudflare's free plan: one Worker (TypeScript + [Hono](https
 
 ## Local development
 
+The Node.js version is pinned in `mise.toml`. With [mise](https://mise.jdx.dev) installed:
+
 ```sh
+mise install        # once
 npm install
 npm test            # unit tests
 npm run typecheck
