@@ -14,7 +14,7 @@ binding = "DB"
 database_name = "providencia"
 # Replace with the id printed by `wrangler d1 create providencia` (see docs/deploy.md).
 # Not a secret: it is useless without access to your Cloudflare account.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "b62b6c6c-d046-4051-a486-7b4f6c2c3c42"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
@@ -25,5 +25,5 @@ bucket_name = "providencia-receipts"
 TIMEZONE = "America/Mexico_City"
 # Cloudflare Access team domain and application audience tag, from the Zero Trust
 # dashboard (docs/deploy.md, step 6.5). Not secrets, but specific to your account.
-ACCESS_TEAM_DOMAIN = "https://YOUR-TEAM.cloudflareaccess.com"
+ACCESS_TEAM_DOMAIN = "https://summer-block-1c39.cloudflareaccess.com"
 ACCESS_AUD = "REPLACE_WITH_APPLICATION_AUD_TAG"
