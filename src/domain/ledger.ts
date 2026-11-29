@@ -78,7 +78,7 @@ export type ApartmentStatus =
   /** Only the current month is unpaid (fully or partly); due on its last day. */
   | { kind: "mes-en-curso"; owedCents: Cents; partial: boolean }
   /** Something from an earlier month is unpaid. */
-  | { kind: "atrasado"; owedCents: Cents; months: number; oldestPeriod: Period };
+  | { kind: "con-adeudos"; owedCents: Cents; months: number; oldestPeriod: Period };
 
 /**
  * An apartment's status on a given day. Charges for later periods and
@@ -97,7 +97,7 @@ export function apartmentStatus(charges: readonly Charge[], payments: readonly P
 
   if (overdue.length > 0) {
     return {
-      kind: "atrasado",
+      kind: "con-adeudos",
       owedCents,
       months: new Set(unpaid.map((b) => b.charge.period)).size,
       oldestPeriod: overdue[0]!.charge.period,

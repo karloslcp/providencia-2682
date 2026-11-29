@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { benefits, vacationDays } from "../src/domain/benefits";
 import { addMonths, completedYears, lastDay, todayIn } from "../src/domain/dates";
 import { formatCents, parseCents } from "../src/domain/money";
-import { nextDue, reminderState } from "../src/domain/recurring";
-import { effectiveRole, type RoleGrant } from "../src/domain/roles";
+import { nextDue, reminderState, skipReason } from "../src/domain/recurring";
+import { canRecord, effectiveRole, type Substitute } from "../src/domain/roles";
 
 describe("dates", () => {
   it("a month's charge is due on its last day", () => {
@@ -70,31 +70,51 @@ describe("recurring expenses", () => {
 });
 
 describe("effectiveRole", () => {
-  const grants: RoleGrant[] = [
-    { userEmail: "admin@example.com", role: "administracion", startsOn: "2026-01-01", endsOn: "2027-01-15", revokedAt: null },
-    { userEmail: "sub@example.com", role: "administracion", startsOn: "2026-12-10", endsOn: "2026-12-24", revokedAt: null },
-    { userEmail: "gone@example.com", role: "administracion", startsOn: "2026-01-01", endsOn: "2026-12-31", revokedAt: "2026-06-01" },
+  const term = { userEmail: "admin@example.com" };
+  const subs: Substitute[] = [
+    { userEmail: "sub@example.com", startsOn: "2026-12-10", endsOn: "2026-12-24", revokedAt: null },
+    { userEmail: "open@example.com", startsOn: "2026-12-01", endsOn: null, revokedAt: null },
+    { userEmail: "gone@example.com", startsOn: "2026-01-01", endsOn: null, revokedAt: "2026-06-01T10:00:00Z" },
   ];
   const user = (email: string, baseRole: "vecino" | "superadmin" = "vecino", active = true) => ({ email, baseRole, active });
 
-  it("edit rights come only from a grant covering today", () => {
-    expect(effectiveRole(user("admin@example.com"), grants, "2026-11-28")).toBe("administracion");
-    expect(effectiveRole(user("Admin@Example.com"), grants, "2027-01-15")).toBe("administracion");
-    expect(effectiveRole(user("admin@example.com"), grants, "2027-01-16")).toBe("vecino");
+  it("the holder of the open term edits, on any date", () => {
+    expect(effectiveRole(user("Admin@Example.com"), term, subs, "2030-01-01")).toBe("administracion");
   });
 
-  it("a substitute edits only during their dates", () => {
-    expect(effectiveRole(user("sub@example.com"), grants, "2026-12-09")).toBe("vecino");
-    expect(effectiveRole(user("sub@example.com"), grants, "2026-12-10")).toBe("administracion");
+  it("the previous admin loses edit rights as soon as the term changes hands", () => {
+    expect(effectiveRole(user("admin@example.com"), { userEmail: "next@example.com" }, subs, "2026-11-28")).toBe("vecino");
   });
 
-  it("revoked grants, inactive and unknown users", () => {
-    expect(effectiveRole(user("gone@example.com"), grants, "2026-11-28")).toBe("vecino");
-    expect(effectiveRole(user("admin@example.com", "vecino", false), grants, "2026-11-28")).toBeNull();
-    expect(effectiveRole(undefined, grants, "2026-11-28")).toBeNull();
+  it("a substitute edits only within their dates, or until revoked", () => {
+    expect(effectiveRole(user("sub@example.com"), term, subs, "2026-12-09")).toBe("vecino");
+    expect(effectiveRole(user("sub@example.com"), term, subs, "2026-12-10")).toBe("administracion");
+    expect(effectiveRole(user("sub@example.com"), term, subs, "2026-12-25")).toBe("vecino");
+    expect(effectiveRole(user("open@example.com"), term, subs, "2027-03-01")).toBe("administracion");
+    expect(effectiveRole(user("gone@example.com"), term, subs, "2026-11-28")).toBe("vecino");
+  });
+
+  it("inactive and unknown users get no access", () => {
+    expect(effectiveRole(user("admin@example.com", "vecino", false), term, subs, "2026-11-28")).toBeNull();
+    expect(effectiveRole(undefined, term, subs, "2026-11-28")).toBeNull();
   });
 
   it("superadmins can always edit", () => {
-    expect(effectiveRole(user("karlos@example.com", "superadmin"), [], "2026-11-28")).toBe("superadmin");
+    expect(effectiveRole(user("karlos@example.com", "superadmin"), term, [], "2026-11-28")).toBe("superadmin");
+  });
+
+  it("recording pauses while a handover awaits confirmation", () => {
+    expect(canRecord("administracion", false)).toBe(true);
+    expect(canRecord("administracion", true)).toBe(false);
+    expect(canRecord("superadmin", true)).toBe(false);
+    expect(canRecord("vecino", false)).toBe(false);
+  });
+});
+
+describe("skipReason", () => {
+  it("requires a real reason, tidied up", () => {
+    expect(skipReason("  El recibo   no llegó ")).toBe("El recibo no llegó");
+    expect(() => skipReason("  ")).toThrow();
+    expect(() => skipReason("no")).toThrow();
   });
 });

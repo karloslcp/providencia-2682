@@ -30,6 +30,17 @@ export type ReminderState =
   /** Shown first, in orange, until recorded or skipped. */
   | { kind: "overdue"; daysLate: number };
 
+/**
+ * "No aplica": skipping an occurrence needs a reason that every tenant will
+ * see on the public expense list. Returns the trimmed reason or throws.
+ */
+export function skipReason(input: string): string {
+  const reason = input.trim().replace(/\s+/g, " ");
+  if (reason.length < 5) throw new Error("Escribe por qué no se pagó: todos los vecinos lo verán.");
+  if (reason.length > 280) throw new Error("El motivo es demasiado largo (máximo 280 caracteres).");
+  return reason;
+}
+
 export function reminderState(nextDueOn: IsoDate, remindDaysBefore: number, today: IsoDate): ReminderState {
   const daysLeft = daysBetween(today, nextDueOn);
   if (daysLeft < 0) return { kind: "overdue", daysLate: -daysLeft };
