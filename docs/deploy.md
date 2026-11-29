@@ -162,11 +162,12 @@ For every change merged to `main`:
    If it lists any, back up the database, then apply them:
 
    ```sh
+   mkdir -p data
    npx wrangler d1 export providencia --remote --output=data/backup-$(date +%F).sql
    npx wrangler d1 migrations apply providencia --remote
    ```
 
-   The backup goes to `data/`, which Git ignores. D1's time travel (below) is a second safety net.
+   The backup goes to `data/`, which Git ignores; that's also why a fresh clone doesn't have the folder until you create it. While the export runs, the site can't read the database, for a few seconds at this size. D1's time travel (below) is a second safety net.
 
 3. Deploy the Worker:
 
@@ -189,7 +190,7 @@ If a pull says your local `wrangler.toml` would be overwritten, it has values th
 | Deploy | `npm run deploy` |
 | Apply new migrations | `npx wrangler d1 migrations apply providencia --remote` |
 | See live logs | `npx wrangler tail` |
-| Back up the database | `npx wrangler d1 export providencia --remote --output=backup.sql` (keep it out of Git) |
+| Back up the database | `mkdir -p data && npx wrangler d1 export providencia --remote --output=data/backup-$(date +%F).sql` |
 | Query the database | `npx wrangler d1 execute providencia --remote --command "SELECT ..."` |
 
 D1 also keeps 7 days of point-in-time history on the free plan: `npx wrangler d1 time-travel restore providencia --timestamp=...` undoes a bad change.

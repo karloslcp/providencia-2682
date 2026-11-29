@@ -2,7 +2,7 @@
 
 A one-time import of the "Control de Fondos" Google Sheet. Run it after the migrations are applied (deploy guide, step 3) and before anyone records anything in the app.
 
-1. In Google Sheets: **File → Download → Microsoft Excel (.xlsx)**. Save it as `data/Control_de_Fondos.xlsx`. `data/` is git-ignored, so it never reaches the repository.
+1. In Google Sheets: **File → Download → Microsoft Excel (.xlsx)**. Create the `data/` folder if it isn't there (`mkdir -p data`) and save it as `data/Control_de_Fondos.xlsx`. `data/` is git-ignored, so it never reaches the repository.
 2. Copy `scripts/import-config.example.json` to `data/import-config.json` and fill it in: the employee's name and start date, the public label for each payee who is a person, which payees are recurring bills, and the month when terms usually change hands (`termEndMonth`, 11 for November; a Superadmin can change it later in the app). It lives in `data/` because this repository is public and it holds people's names.
 3. Generate the SQL and the report:
 
