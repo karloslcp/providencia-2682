@@ -1,6 +1,6 @@
 # Deploying to Cloudflare
 
-This guide sets everything up by hand once, so you see each piece. After that, every update is `npm run deploy`. Everything here stays inside Cloudflare's free plans.
+Steps 1–8 set everything up by hand, once, so you see each piece; they're also the recipe for rebuilding it from scratch. Once the site is running, follow [Updating the live site](#updating-the-live-site) for every change merged to `main`. Everything here stays inside Cloudflare's free plans.
 
 **Before you start:** R2 and Zero Trust (Access) both ask for a payment method when you turn them on, even on their free plans. Nothing is charged while usage stays within the free limits. This app's usage, with 10 apartments, is a tiny fraction of them.
 
@@ -34,7 +34,7 @@ npx wrangler whoami    # confirms the account
 npx wrangler d1 create providencia
 ```
 
-It prints a `database_id`. Paste it into `wrangler.toml`, replacing the zeros under `[[d1_databases]]`. Then create the tables in the real database:
+It prints a `database_id`. Paste it into `wrangler.toml`, replacing the zeros under `[[d1_databases]]`, and commit it. It isn't a secret: it's useless without access to the Cloudflare account. Keeping it committed means pulling new changes never conflicts with your local copy. Then create the tables in the real database:
 
 ```sh
 npx wrangler d1 migrations apply providencia --remote
@@ -114,7 +114,8 @@ To give someone access later, add their email here (and add them as a user in th
 3. In `wrangler.toml`, set:
    - `ACCESS_TEAM_DOMAIN = "https://providencia2682.cloudflareaccess.com"` (with your team name)
    - `ACCESS_AUD` to the tag you copied.
-4. Deploy again: `npm run deploy`.
+4. Commit those two values, like the `database_id`: neither is a secret.
+5. Deploy again: `npm run deploy`.
 
 ### 6.6 Check it
 
@@ -137,7 +138,47 @@ Use your email, and your apartment's number (1–10) in place of `N`. From then 
 
 ## 8. Import the Sheet
 
-Coming in a later step. It reads an `.xlsx` export placed in `data/`, which Git ignores, and checks each month's report against the Sheet's before writing anything.
+Follow [import.md](import.md). It runs once, before anyone records anything in the app.
+
+## Updating the live site
+
+For every change merged to `main`:
+
+1. Get the code and the tools it needs:
+
+   ```sh
+   git switch main
+   git pull
+   mise install        # in case mise.toml changed
+   npm ci              # installs exactly what package-lock.json says
+   ```
+
+2. See whether there are new database migrations:
+
+   ```sh
+   npx wrangler d1 migrations list providencia --remote
+   ```
+
+   If it lists any, back up the database, then apply them:
+
+   ```sh
+   npx wrangler d1 export providencia --remote --output=data/backup-$(date +%F).sql
+   npx wrangler d1 migrations apply providencia --remote
+   ```
+
+   The backup goes to `data/`, which Git ignores. D1's time travel (below) is a second safety net.
+
+3. Deploy the Worker:
+
+   ```sh
+   npm run deploy
+   ```
+
+4. Check `https://providencia2682.fyi/health`, and the pages the change touched.
+
+Migrations always go before the deploy: the new code may need the new tables, while the old code keeps working with them for the minute in between.
+
+If a pull says your local `wrangler.toml` would be overwritten, it has values that aren't committed yet: `git stash`, `git pull`, `git stash pop`, then commit them (step 3).
 
 ## Day to day
 

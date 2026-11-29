@@ -4,10 +4,32 @@
     "Nombre del jardinero": "Jardinero",
     "Nombre de otra persona": "Técnico de mantenimiento"
   },
-  "employee": { "name": "Nombre del empleado", "startDate": "AAAA-MM-DD" },
+  "employee": {
+    "name": "Nombre del empleado",
+    "startDate": "AAAA-MM-DD"
+  },
+  "termEndMonth": 11,
   "recurring": {
-    "Nombre del empleado": { "every": 1, "unit": "week", "remind": 1, "concept": "salario semanal", "description": "Salario semanal" },
-    "SIAPA": { "every": 1, "unit": "month", "remind": 5, "concept": "agua", "description": "Agua" },
-    "CFE": { "every": 2, "unit": "month", "remind": 5, "concept": "luz", "description": "Electricidad" }
+    "Nombre del empleado": {
+      "every": 1,
+      "unit": "week",
+      "remind": 1,
+      "concept": "salario semanal",
+      "description": "Salario semanal"
+    },
+    "SIAPA": {
+      "every": 1,
+      "unit": "month",
+      "remind": 5,
+      "concept": "agua",
+      "description": "Agua"
+    },
+    "CFE": {
+      "every": 2,
+      "unit": "month",
+      "remind": 5,
+      "concept": "luz",
+      "description": "Electricidad"
+    }
   }
 }

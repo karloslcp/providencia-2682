@@ -3,7 +3,7 @@
 A one-time import of the "Control de Fondos" Google Sheet. Run it after the migrations are applied (deploy guide, step 3) and before anyone records anything in the app.
 
 1. In Google Sheets: **File → Download → Microsoft Excel (.xlsx)**. Save it as `data/Control_de_Fondos.xlsx`. `data/` is git-ignored, so it never reaches the repository.
-2. Copy `scripts/import-config.example.json` to `data/import-config.json` and fill it in: the employee's name and start date, the public label for each payee who is a person, and which payees are recurring bills. It lives in `data/` because this repository is public and it holds people's names.
+2. Copy `scripts/import-config.example.json` to `data/import-config.json` and fill it in: the employee's name and start date, the public label for each payee who is a person, which payees are recurring bills, and the month when terms usually change hands (`termEndMonth`, 11 for November; a Superadmin can change it later in the app). It lives in `data/` because this repository is public and it holds people's names.
 3. Generate the SQL and the report:
 
    ```sh
@@ -16,7 +16,7 @@ A one-time import of the "Control de Fondos" Google Sheet. Run it after the migr
    - **Mes por mes**: every month's figures recomputed by the app, checked against the Sheet's own rules. All should be ✓.
    - **Estado de cada departamento**: the app applies each payment to the oldest unpaid month. The script stops with an error if that disagrees with the months the Sheet marks as unpaid.
    - **Beneficiarios**: how each payee will appear on the public site. People's names are replaced by their label from the config file.
-   - **Avisos**: amounts with fractions of a centavo, which are rounded, and public descriptions that named a person.
+   - **Avisos**: amounts with fractions of a centavo, which are rounded to the nearest centavo, and public descriptions that named a person. For the current Sheet, the rounded amounts are what was actually paid.
 
 5. Try it locally first, then for real:
 
