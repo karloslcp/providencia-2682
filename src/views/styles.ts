@@ -118,6 +118,7 @@ label.choice{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 1
 label.choice:has(input:checked){border:2px solid var(--brand);background:var(--brand-tint)}
 label.choice.wrap{white-space:normal;min-height:56px;padding:8px 12px;width:100%;box-sizing:border-box}
 [hidden]{display:none!important}
+.session a.attention{background:#FCEBDD;color:#9A3A00;border-radius:6px;padding:2px 8px;text-decoration:none;font-weight:700}
 .bill label.choice{font-size:.85rem;padding:0 8px;gap:6px;min-height:48px}
 .block{display:block;font-weight:400}
 .bill.overdue{border:2px solid var(--warn)}
