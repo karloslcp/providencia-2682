@@ -7,13 +7,15 @@ This guide sets everything up by hand once, so you see each piece. After that, e
 You'll need:
 
 - A Cloudflare account (free) with two-factor authentication on.
-- Node.js 20 or later.
-- Your domain, bought from any registrar.
+- Node.js (the version in `mise.toml`, or 22+), and npm.
+- The domain, `providencia2682.fyi`.
 
-## 1. Put your domain on Cloudflare
+Dashboard menus last checked: November 2026. Cloudflare renames things often; if a label differs, the [Cloudflare One docs](https://developers.cloudflare.com/cloudflare-one/) have the current path.
 
-1. In the [Cloudflare dashboard](https://dash.cloudflare.com), **Add a domain**, type your domain, and choose the **Free** plan.
-2. Cloudflare shows two nameservers. At your registrar, replace the domain's nameservers with those two. You keep the domain registered where it is.
+## 1. Put the domain on Cloudflare
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com), **Add a domain**, type `providencia2682.fyi`, and choose the **Free** plan.
+2. Cloudflare shows two nameservers. At your registrar, replace the domain's nameservers with those two. The domain stays registered where it is.
 3. Wait until the dashboard marks the domain **Active**: minutes to a few hours.
 
 ## 2. Log Wrangler in
@@ -42,54 +44,98 @@ npx wrangler d1 migrations apply providencia --remote
 
 ## 4. Create the receipts bucket (R2)
 
-1. In the dashboard, open **R2 Object Storage** and complete the checkout to add R2 to your account. That's where it asks for the payment method.
+1. In the dashboard, open **R2 Object Storage** and complete the checkout to add R2 to the account. That's where it asks for the payment method.
 2. Create the bucket:
 
 ```sh
 npx wrangler r2 bucket create providencia-receipts
 ```
 
-Leave it private and keep the **Standard** storage class: the free tier doesn't cover Infrequent Access. The Worker is the only way in, and it checks who may see each file.
+Leave it private and keep the **Standard** storage class: the free tier doesn't cover Infrequent Access. The Worker is the only way in, and only logged-in users get files.
 
-## 5. Deploy the Worker
+## 5. Deploy the Worker on the domain
+
+`wrangler.toml` already declares `providencia2682.fyi` as the Worker's custom domain, so the first deploy also creates the DNS record and the certificate:
 
 ```sh
 npm run deploy
 ```
 
-Wrangler prints a `https://providencia-2682.<your-subdomain>.workers.dev` address. Open it: you should see the site, and `/health` should answer `{"ok":true}`.
+Open `https://providencia2682.fyi` (the certificate can take a few minutes the first time) and `https://providencia2682.fyi/health`, which should answer `{"ok":true}`.
 
-## 6. Use your domain
+The Worker also keeps its `*.workers.dev` address. Once the domain works, you can turn that off in **Workers & Pages → providencia-2682 → Settings → Domains & Routes**, so the site has a single address.
 
-In the dashboard, open **Workers & Pages → providencia-2682 → Settings → Domains & Routes → Add → Custom domain**, and enter your domain. Cloudflare creates the DNS record and the certificate.
+## 6. Protect the logged-in pages (Cloudflare Access)
 
-You can then turn off the `workers.dev` address on the same screen, so the site has a single address.
+Public pages need no login. Everything under `/app` goes through Cloudflare Access, which emails a one-time code: nobody needs a password or a Cloudflare account.
 
-## 7. Protect the logged-in pages (Cloudflare Access)
+### 6.1 Create the Zero Trust organization
 
-Public pages need no login; everything under `/app` does.
+1. In the dashboard, select **Zero Trust**.
+2. Choose a team name, for example `providencia2682`. It becomes `https://providencia2682.cloudflareaccess.com`, the address of the login page.
+3. Pick the **Free** plan. It asks for payment details but doesn't charge.
 
-1. In the dashboard, open **Zero Trust**. Choose a team name: it becomes `https://<team>.cloudflareaccess.com`. Pick the **Free** plan; it asks for payment details but doesn't charge.
-2. **Access → Applications → Add an application → Self-hosted**:
-   - Application domain: your domain, path `app`. Add a second entry for path `app/*` if the form asks for an exact path.
-   - Session duration: 1 month, so neighbours don't have to log in every time.
-3. Add a policy named "Vecinos" with action **Allow** and the rule **Emails** listing each person's email. Anyone not on the list can't get past the login screen.
-4. Under **Login methods**, keep **One-time PIN**: Access emails a code, so nobody needs a password.
-5. Open the application's **Overview** and copy its **Application Audience (AUD) Tag**.
-6. In `wrangler.toml`, set `ACCESS_TEAM_DOMAIN` to `https://<team>.cloudflareaccess.com` and `ACCESS_AUD` to that tag. Deploy again: `npm run deploy`.
+### 6.2 Turn on One-time PIN
 
-Access decides who can reach `/app`. The app decides what each person can do there, from its own `users` table: someone on Access's list but not in the table gets an error.
+New organizations start with only the **Cloudflare** login method, which requires a Cloudflare account; your neighbours won't have one. One-time PIN is no longer added automatically, so add it:
 
-## 8. Add yourself as the first Superadmin
+1. Go to **Zero Trust → Integrations → Identity providers**.
+2. Under **Your identity providers**, select **Add new identity provider**.
+3. Select **One-time PIN**, and save.
+
+### 6.3 Create the "Vecinos" policy
+
+1. Go to **Zero Trust → Access controls → Policies → Add a policy**.
+2. Name: `Vecinos`. Action: **Allow**.
+3. Add an **Include** rule with selector **Emails**, and list each person's email, one per entry.
+4. Save.
+
+To give someone access later, add their email here (and add them as a user in the app). To remove access, remove it here.
+
+### 6.4 Create the application
+
+1. Go to **Zero Trust → Access controls → Applications → Create new application**.
+2. Select **Self-hosted and private**. Name it `Providencia 2682`.
+3. Select **Add public hostname**:
+   - **Domain:** `providencia2682.fyi`, with no subdomain.
+   - **Path:** `app`.
+4. Select **Add public hostname** again with the same domain and path `app/*`. The two entries cover `/app` itself and everything below it.
+5. Under **Access policies**, select the existing **Vecinos** policy.
+6. Under authentication (**Configure how users will authenticate**):
+   - Select only **One-time PIN**, and clear **Cloudflare** and any other provider.
+   - Turn on **Apply instant authentication**, so users go straight to "enter your email" without a provider chooser.
+7. **Session Duration:** 1 month, so neighbours don't have to log in every visit.
+8. Select **Create**.
+
+### 6.5 Connect the app to Access
+
+1. In **Access controls → Applications**, select **Configure** on `Providencia 2682`.
+2. Copy the **Application Audience (AUD) Tag**. It is on the **Basic information** tab; some versions of the dashboard show it under **Additional settings**.
+3. In `wrangler.toml`, set:
+   - `ACCESS_TEAM_DOMAIN = "https://providencia2682.cloudflareaccess.com"` (with your team name)
+   - `ACCESS_AUD` to the tag you copied.
+4. Deploy again: `npm run deploy`.
+
+### 6.6 Check it
+
+1. In a private browser window, open `https://providencia2682.fyi/app`. You should land on a Cloudflare page asking for an email, never on the app itself.
+2. Enter an email that is in the **Vecinos** policy and select **Send login code**. The code arrives from `noreply@notify.cloudflare.com`. It expires after 10 minutes and works once; asking for another code cancels the previous one.
+3. An email not in the policy gets the same screen but no code. That's deliberate: the page never reveals who has access.
+
+If a code says it "has already been used" on first try, an email security scanner opened the link first. Ask for a new code.
+
+Access decides who can reach `/app`. The app then decides what each person can do there, from its own `users` table: someone in the Vecinos policy but not in that table gets an error. The logged-in pages also verify Access's signed token on every request, so a mistake in the Access setup can't expose private data.
+
+## 7. Add yourself as Superadmin
 
 ```sh
 npx wrangler d1 execute providencia --remote --command \
-  "INSERT INTO users (email, name, apartment_id, base_role) VALUES ('you@example.com', 'Karlos', NULL, 'superadmin')"
+  "INSERT INTO users (email, name, apartment_id, base_role) VALUES ('you@example.com', 'Karlos', N, 'superadmin')"
 ```
 
-Set `apartment_id` to your apartment's number. From then on, users, roles and building-admin terms are managed from the app.
+Use your email, and your apartment's number (1–10) in place of `N`. From then on, users, roles and building-admin terms are managed from the app.
 
-## 9. Import the Sheet
+## 8. Import the Sheet
 
 Coming in a later step. It reads an `.xlsx` export placed in `data/`, which Git ignores, and checks each month's report against the Sheet's before writing anything.
 
