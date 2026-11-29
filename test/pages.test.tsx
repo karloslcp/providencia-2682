@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import type { PublicData } from "../src/db/public";
+import { dayShort, monthTitle, periodRange } from "../src/views/format";
+import { deptoModel, gastosModel, pickPeriod, resumenModel } from "../src/views/model";
+import { DeptoPage, GastosPage, ResumenPage } from "../src/views/pages";
+
+const TODAY = "2026-11-29";
+
+/** Two apartments, two months, a few expenses: small enough to reason about. */
+function fixture(): PublicData {
+  return {
+    buildingName: "Providencia 2682",
+    openingBalanceCents: 0,
+    apartments: [
+      { id: 1, number: 1, label: "Depto 1" },
+      { id: 2, number: 2, label: "Depto 2" },
+    ],
+    buildingFees: [{ amountCents: 100_000, effectiveFrom: "2026-10" }],
+    overrides: [{ apartmentId: 1, amountCents: 79_000, effectiveFrom: "2026-10" }],
+    charges: [
+      { id: 1, apartmentId: 1, period: "2026-10", kind: "monthly", amountCents: 79_000 },
+      { id: 2, apartmentId: 1, period: "2026-11", kind: "monthly", amountCents: 79_000 },
+      { id: 3, apartmentId: 2, period: "2026-10", kind: "monthly", amountCents: 100_000 },
+      { id: 4, apartmentId: 2, period: "2026-11", kind: "monthly", amountCents: 100_000 },
+    ],
+    payments: [
+      { id: 10, apartmentId: 2, paidOn: "2026-10-05", amountCents: 100_000 },
+      { id: 11, apartmentId: 2, paidOn: "2026-11-03", amountCents: 75_000 },
+      { id: 12, apartmentId: 1, paidOn: "2026-10-20", amountCents: 79_000 },
+    ],
+    expenses: [
+      { id: 20, spentOn: "2026-10-10", categoryId: 3, category: "Agua", amountCents: 50_000, title: "SIAPA – Agua", hasReceipt: true },
+      { id: 21, spentOn: "2026-11-05", categoryId: 1, category: "Limpieza", amountCents: 120_000, title: "Personal de limpieza – Salario semanal", hasReceipt: false },
+    ],
+    categories: [
+      { id: 1, name: "Limpieza" },
+      { id: 3, name: "Agua" },
+    ],
+    skips: [{ dueOn: "2026-11-15", title: "CFE – Electricidad", reason: "El recibo no ha llegado" }],
+    activities: [],
+    term: { apartmentLabel: "Depto 2", startedAt: "2026-01-10T18:00:00Z" },
+  };
+}
+
+const html = async (el: unknown) => String(await (el as { toString(): string | Promise<string> }).toString());
+
+describe("formatting", () => {
+  it("writes months and dates in Spanish", () => {
+    expect(monthTitle("2026-11")).toBe("Noviembre 2026");
+    expect(dayShort("2026-11-05")).toBe("5 nov");
+    expect(periodRange(["2026-10", "2026-11"])).toBe("octubre a noviembre 2026");
+    expect(periodRange(["2025-06", "2025-07", "2026-03"])).toBe("junio 2025 a marzo 2026");
+  });
+});
+
+describe("pickPeriod", () => {
+  it("clamps to the months that exist and ignores garbage", () => {
+    const d = fixture();
+    expect(pickPeriod(undefined, d, TODAY)).toBe("2026-11");
+    expect(pickPeriod("2026-10", d, TODAY)).toBe("2026-10");
+    expect(pickPeriod("2020-01", d, TODAY)).toBe("2026-10");
+    expect(pickPeriod("2099-01", d, TODAY)).toBe("2026-11");
+    expect(pickPeriod("'; DROP TABLE", d, TODAY)).toBe("2026-11");
+  });
+});
+
+describe("resumen", () => {
+  it("computes the month and each apartment's status", async () => {
+    const m = resumenModel(fixture(), "2026-11", TODAY);
+    expect(m.report.fondosInicioCents).toBe(179_000 - 50_000);
+    expect(m.report.fondosDisponiblesCents).toBe(129_000 + 75_000 - 120_000);
+    expect(m.apartments.map((a) => a.status.kind)).toEqual(["mes-en-curso", "mes-en-curso"]);
+    expect(m.nav).toMatchObject({ prev: "2026-10", next: null, isCurrent: true });
+
+    const page = await html(<ResumenPage data={fixture()} today={TODAY} host="providencia2682.fyi" m={m} />);
+    expect(page).toContain("$840.00"); // available funds
+    expect(page).toContain("Pago parcial");
+    expect(page).toContain("faltan $250.00");
+    expect(page).not.toMatch(/undefined|NaN/);
+  });
+
+  it("past months show statuses as of their last day", () => {
+    const m = resumenModel(fixture(), "2026-10", TODAY);
+    expect(m.nav.asOf).toBe("2026-10-31");
+    expect(m.apartments.map((a) => a.status.kind)).toEqual(["al-corriente", "al-corriente"]);
+  });
+});
+
+describe("depto", () => {
+  it("shows each month's state and what each payment covered", async () => {
+    const m = deptoModel(fixture(), 2, TODAY)!;
+    expect(m.feeCents).toBe(100_000);
+    expect(m.months.find((x) => x.period === "2026-10")?.state).toBe("paid");
+    expect(m.months.find((x) => x.period === "2026-11")).toMatchObject({ state: "partial", remainingCents: 25_000 });
+    expect(m.payments.map((p) => p.covers)).toEqual(["Cubrió parte de noviembre 2026", "Cubrió octubre 2026"]);
+
+    const page = await html(<DeptoPage data={fixture()} today={TODAY} host="" m={m} />);
+    expect(page).toContain("Parcial $250");
+    expect(page).not.toMatch(/undefined|NaN/);
+  });
+
+  it("an exception's fee is shown as the apartment's fee", () => {
+    expect(deptoModel(fixture(), 1, TODAY)?.feeCents).toBe(79_000);
+  });
+
+  it("unknown apartments are null (404)", () => {
+    expect(deptoModel(fixture(), 99, TODAY)).toBeNull();
+  });
+});
+
+describe("gastos", () => {
+  it("lists the month's expenses, skipped bills and their reasons", async () => {
+    const m = gastosModel(fixture(), "2026-11", TODAY, null);
+    expect(m.expenses.map((e) => e.id)).toEqual([21]);
+    expect(m.skips).toHaveLength(1);
+    const page = await html(<GastosPage data={fixture()} today={TODAY} host="" m={m} />);
+    expect(page).toContain("El recibo no ha llegado");
+    expect(page).not.toMatch(/undefined|NaN/);
+  });
+
+  it("ignores a category that has nothing that month", () => {
+    expect(gastosModel(fixture(), "2026-11", TODAY, 3).categoryId).toBeNull();
+    expect(gastosModel(fixture(), "2026-10", TODAY, 3).expenses).toHaveLength(1);
+  });
+});
