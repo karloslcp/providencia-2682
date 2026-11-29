@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { todayIn } from "./domain/dates";
+import { createMonthlyCharges } from "./db/charges";
 import { loadPublicData } from "./db/public";
 import { STYLES } from "./views/styles";
 import { BitacoraPage, DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
@@ -71,8 +72,18 @@ app.notFound((c) => c.html(<NotFoundPage buildingName="Providencia 2682" />, 404
 
 export default {
   fetch: app.fetch,
-  async scheduled(_controller: ScheduledController, _env: Env, _ctx: ExecutionContext) {
-    // Monthly charge generation lands in a later commit.
+  /**
+   * Runs daily (wrangler.toml): creates the current month's charges if any
+   * are missing. On the 1st that's all of them; any other day it's a no-op,
+   * unless a run was missed, which this catches up.
+   */
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    const period = today(env).slice(0, 7);
+    ctx.waitUntil(
+      createMonthlyCharges(env.DB, period).then((created) => {
+        if (created.length) console.log(`Cuotas de ${period} creadas: ${created.length}`);
+      }),
+    );
   },
 } satisfies ExportedHandler<Env>;
 
