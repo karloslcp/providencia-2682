@@ -8,13 +8,17 @@
     "deploy": "wrangler deploy",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
+    "import:sheet": "tsx scripts/import-sheet.ts"
   },
   "dependencies": {
     "hono": "^4.13.23"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261128.1",
+    "@types/node": "^24.19.4",
+    "read-excel-file": "^9.3.20",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.169.0"
