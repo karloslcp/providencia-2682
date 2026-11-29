@@ -23,7 +23,7 @@ The Node.js version is pinned in `mise.toml`. With [mise](https://mise.jdx.dev) 
 
 ```sh
 mise install        # once
-npm install
+npm ci              # npm 11+ runs only the install scripts listed in allowScripts
 npm test            # unit tests
 npm run typecheck
 npm run dev         # local Worker with a local D1 and R2 (wrangler dev)
