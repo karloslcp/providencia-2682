@@ -265,7 +265,7 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, view
               {m.payments.map((p) => (
                 <li>
                   <div class="row" style="font-weight:700">
-                    <span>{dayShortYear(p.paidOn)}</span>
+                    {priv ? <a href={`/app/pagos/${p.id}`}>{dayShortYear(p.paidOn)}</a> : <span>{dayShortYear(p.paidOn)}</span>}
                     <span class="num">{formatCents(p.amountCents)}</span>
                   </div>
                   {p.covers && <div class="small muted">{p.covers}</div>}
