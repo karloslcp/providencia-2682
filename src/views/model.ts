@@ -1,10 +1,10 @@
 import { addMonthsToPeriod, lastDay, periodOf, type IsoDate, type Period } from "../domain/dates";
 import { feeFor } from "../domain/fees";
 import { allocate, apartmentStatus, type ApartmentStatus } from "../domain/ledger";
-import type { Cents } from "../domain/money";
+import { formatCents, type Cents } from "../domain/money";
 import { monthlyReport, type MonthlyReport } from "../domain/report";
 import type { PublicData, PublicExpense } from "../db/public";
-import { monthLower, periodRange } from "./format";
+import { dayLong, monthLower, periodRange } from "./format";
 
 /** The first month with anything in it, and the current one: the range the pages can show. */
 export function periodBounds(data: PublicData, today: IsoDate): { first: Period; current: Period } {
@@ -87,6 +87,83 @@ export interface ResumenModel {
   owing: number;
   categories: CategoryTotal[];
   emptyCategories: string[];
+  changes: ChangeLine[];
+}
+
+export interface ChangeLine {
+  on: IsoDate;
+  at: string;
+  text: string;
+  /** The reason given, or what else changed. */
+  detail: string | null;
+}
+
+/**
+ * "Cambios del mes": corrections, fee changes and handovers made this month,
+ * newest first. A correction is listed in the month it was made, and says
+ * which earlier month's numbers it changed.
+ */
+export function changesFor(data: PublicData, period: Period, asOf: IsoDate): ChangeLine[] {
+  const inMonth = (d: IsoDate) => periodOf(d) === period && d <= asOf;
+  const label = (id: number) => data.apartments.find((a) => a.id === id)?.label ?? "Un departamento";
+  const affects = (d: IsoDate) => (periodOf(d) !== period ? ` Esto cambió las cifras de ${monthLower(periodOf(d))}.` : "");
+  const lines: ChangeLine[] = [];
+
+  for (const p of data.voidedPayments) {
+    if (!inMonth(p.voidedOn)) continue;
+    lines.push({
+      on: p.voidedOn,
+      at: p.voidedAt,
+      text: `Se anuló un pago de ${label(p.apartmentId)} por ${formatCents(p.amountCents)} del ${dayLong(p.paidOn)}.${affects(p.paidOn)}`,
+      detail: p.voidReason ? `Motivo: ${p.voidReason}` : null,
+    });
+  }
+  for (const e of data.voidedExpenses) {
+    if (!inMonth(e.voidedOn)) continue;
+    lines.push({
+      on: e.voidedOn,
+      at: e.voidedAt,
+      text: `Se anuló el gasto “${e.title}” por ${formatCents(e.amountCents)} del ${dayLong(e.spentOn)}.${affects(e.spentOn)}`,
+      detail: e.voidReason ? `Motivo: ${e.voidReason}` : null,
+    });
+  }
+  for (const c of data.changes) {
+    if (!inMonth(c.on)) continue;
+    if (c.kind === "handover") {
+      lines.push({
+        on: c.on,
+        at: c.at,
+        text: `${c.fromLabel} entregó la administración a ${c.toLabel} con ${formatCents(c.totalCents)}.`,
+        detail:
+          c.differenceCents === 0
+            ? "Coincidió con los registros."
+            : `${c.differenceCents < 0 ? "Faltaron" : "Sobraron"} ${formatCents(Math.abs(c.differenceCents))} respecto a los registros.`,
+      });
+      continue;
+    }
+    const ch = c.change;
+    const from = `desde ${monthLower(ch.from)}`;
+    const text =
+      ch.kind === "standard-keep-exceptions"
+        ? `La cuota general cambia a ${formatCents(ch.amountCents)} ${from}.`
+        : ch.kind === "standard-all"
+          ? `La cuota cambia a ${formatCents(ch.amountCents)} para todos ${from}.`
+          : ch.amountCents === 0
+            ? `${label(ch.apartmentId)} queda exento de cuota ${from}.`
+            : `La cuota de ${label(ch.apartmentId)} cambia a ${formatCents(ch.amountCents)} ${from}.`;
+    lines.push({
+      on: c.on,
+      at: c.at,
+      text,
+      detail:
+        ch.kind === "standard-keep-exceptions"
+          ? "Los departamentos con cuota especial la conservan."
+          : ch.kind === "standard-all"
+            ? "Se terminan las cuotas especiales."
+            : null,
+    });
+  }
+  return lines.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
 
 export function resumenModel(data: PublicData, period: Period, today: IsoDate): ResumenModel {
@@ -110,6 +187,7 @@ export function resumenModel(data: PublicData, period: Period, today: IsoDate): 
       .sort((a, b) => b.cents - a.cents)
       .map((t) => ({ ...t, barPct: Math.max(2, Math.round((t.cents / max) * 100)) })),
     emptyCategories: totals.filter((t) => t.cents === 0).map((t) => t.name),
+    changes: changesFor(data, period, n.asOf),
   };
 }
 
@@ -125,7 +203,8 @@ export interface DeptoModel {
   prevYear: number | null;
   nextYear: number | null;
   months: { period: Period; state: MonthState; paidCents: Cents; remainingCents: Cents }[];
-  payments: { id: number; paidOn: IsoDate; amountCents: Cents; covers: string }[];
+  /** Includes voided ones (struck through, with the reason). */
+  payments: { id: number; paidOn: IsoDate; amountCents: Cents; covers: string; voidReason?: string }[];
 }
 
 function joinPeriods(periods: Period[]): string {
@@ -172,8 +251,14 @@ export function deptoModel(data: PublicData, number: number, today: IsoDate, yea
         partial.length ? `${full.length ? "y parte de" : "Cubrió parte de"} ${joinPeriods(partial)}` : "",
         credit > 0 ? `${full.length || partial.length ? "; " : ""}queda a favor para los siguientes meses` : "",
       ];
-      return { id: p.id, paidOn: p.paidOn, amountCents: p.amountCents, covers: pieces.filter(Boolean).join(" ").replace(" ;", ";") };
-    });
+      return { id: p.id, paidOn: p.paidOn, amountCents: p.amountCents, covers: pieces.filter(Boolean).join(" ").replace(" ;", ";") } as DeptoModel["payments"][number];
+    })
+    .concat(
+      data.voidedPayments
+        .filter((p) => p.apartmentId === apartment.id && p.paidOn <= today)
+        .map((p) => ({ id: p.id, paidOn: p.paidOn, amountCents: p.amountCents, covers: "", voidReason: p.voidReason })),
+    )
+    .sort((a, b) => b.paidOn.localeCompare(a.paidOn) || b.id - a.id);
 
   return {
     apartmentId: apartment.id,
@@ -192,7 +277,8 @@ export function deptoModel(data: PublicData, number: number, today: IsoDate, yea
 export interface GastosModel {
   nav: Nav;
   totalCents: Cents;
-  expenses: PublicExpense[];
+  /** Includes voided ones (struck through); the total doesn't. */
+  expenses: (PublicExpense & { voidReason?: string })[];
   categories: { id: number; name: string; active: boolean }[];
   categoryId: number | null;
   skips: PublicData["skips"];
@@ -201,12 +287,14 @@ export interface GastosModel {
 export function gastosModel(data: PublicData, period: Period, today: IsoDate, categoryId: number | null): GastosModel {
   const n = nav(period, data, today);
   const inMonth = data.expenses.filter((e) => periodOf(e.spentOn) === period && e.spentOn <= n.asOf);
+  const voided = data.voidedExpenses.filter((e) => periodOf(e.spentOn) === period && e.spentOn <= n.asOf);
+  const listed = [...inMonth, ...voided].sort((a, b) => b.spentOn.localeCompare(a.spentOn) || b.id - a.id);
   const present = new Set(inMonth.map((e) => e.categoryId));
   const validCategory = categoryId !== null && present.has(categoryId) ? categoryId : null;
   return {
     nav: n,
     totalCents: inMonth.reduce((s, e) => s + e.amountCents, 0),
-    expenses: validCategory === null ? inMonth : inMonth.filter((e) => e.categoryId === validCategory),
+    expenses: validCategory === null ? listed : listed.filter((e) => e.categoryId === validCategory),
     categories: data.categories.filter((c) => present.has(c.id)).map((c) => ({ ...c, active: c.id === validCategory })),
     categoryId: validCategory,
     skips: data.skips.filter((s) => periodOf(s.dueOn) === period),

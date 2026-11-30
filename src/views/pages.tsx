@@ -137,6 +137,21 @@ export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, hos
           </div>
         </section>
 
+        {m.changes.length > 0 && (
+          <section class="stack" aria-labelledby="cambios">
+            <h2 id="cambios">Cambios del mes</h2>
+            <ul class="list">
+              {m.changes.map((ch) => (
+                <li class="expense">
+                  <span>{ch.text}</span>
+                  {ch.detail && <span class="small muted">{ch.detail}</span>}
+                  <span class="small muted">{dayLong(ch.on)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <section class="callout" aria-labelledby="compartir">
           <div>
             <h2 id="compartir">Abre esta página cuando quieras</h2>
@@ -263,11 +278,12 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, view
           ) : (
             <ul class="list payments">
               {m.payments.map((p) => (
-                <li>
+                <li class={p.voidReason !== undefined ? "is-voided" : undefined}>
                   <div class="row" style="font-weight:700">
                     {priv ? <a href={`/app/pagos/${p.id}`}>{dayShortYear(p.paidOn)}</a> : <span>{dayShortYear(p.paidOn)}</span>}
-                    <span class="num">{formatCents(p.amountCents)}</span>
+                    <span class="num">{p.voidReason !== undefined ? <s>{formatCents(p.amountCents)}</s> : formatCents(p.amountCents)}</span>
                   </div>
+                  {p.voidReason !== undefined && <div class="void-note">Anulado: {p.voidReason}. No cuenta.</div>}
                   {p.covers && <div class="small muted">{p.covers}</div>}
                   {priv?.payments.get(p.id) && (
                     <div class="small muted">
@@ -326,7 +342,7 @@ export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m, viewer, p
         ) : (
           <ul class="list">
             {m.expenses.map((e) => (
-              <li class="expense">
+              <li class={e.voidReason !== undefined ? "expense is-voided" : "expense"}>
                 <div class="row">
                   {priv ? (
                     <a href={`/app/gastos/${e.id}`} style="font-weight:600">
@@ -336,9 +352,10 @@ export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m, viewer, p
                     <span style="font-weight:600">{e.title}</span>
                   )}
                   <b class="num" style="white-space:nowrap">
-                    {formatCents(e.amountCents)}
+                    {e.voidReason !== undefined ? <s>{formatCents(e.amountCents)}</s> : formatCents(e.amountCents)}
                   </b>
                 </div>
+                {e.voidReason !== undefined && <div class="void-note">Anulado: {e.voidReason}. No cuenta en el total.</div>}
                 <div class="meta">
                   <span>
                     {dayShort(e.spentOn)} · {e.category}
@@ -387,28 +404,6 @@ export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m, viewer, p
     </Layout>
   );
 };
-
-export const BitacoraPage: FC<Common> = ({ data, viewer }) => (
-  <Layout title="Bitácora" tab="bitacora" buildingName={data.buildingName} term={data.term} viewer={viewer}>
-    <main>
-      <section class="stack" aria-labelledby="bitacora">
-        <h2 id="bitacora">Bitácora de actividades</h2>
-        {data.activities.length === 0 ? (
-          <p class="card muted">Todavía no hay actividades registradas.</p>
-        ) : (
-          <ul class="list">
-            {data.activities.map((a) => (
-              <li class="expense">
-                <span style="font-weight:600">{a.description}</span>
-                <span class="small muted">{dayLong(a.doneOn)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </main>
-  </Layout>
-);
 
 export const NotFoundPage: FC<{ buildingName: string }> = ({ buildingName }) => (
   <Layout title="No encontrado" tab={null} buildingName={buildingName} term={null}>

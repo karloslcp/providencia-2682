@@ -37,7 +37,9 @@ function fixture(): PublicData {
       { id: 3, name: "Agua" },
     ],
     skips: [{ dueOn: "2026-11-15", title: "CFE – Electricidad", reason: "El recibo no ha llegado" }],
-    activities: [],
+    voidedPayments: [],
+    voidedExpenses: [],
+    changes: [],
     term: { apartmentLabel: "Depto 2", startedAt: "2026-01-10T18:00:00Z" },
   };
 }
@@ -121,5 +123,49 @@ describe("gastos", () => {
   it("ignores a category that has nothing that month", () => {
     expect(gastosModel(fixture(), "2026-11", TODAY, 3).categoryId).toBeNull();
     expect(gastosModel(fixture(), "2026-10", TODAY, 3).expenses).toHaveLength(1);
+  });
+});
+
+describe("corrections stay visible", () => {
+  function withCorrections(): PublicData {
+    const d = fixture();
+    d.voidedPayments = [{ id: 13, apartmentId: 1, paidOn: "2026-10-21", amountCents: 79_000, voidedOn: "2026-11-02", voidedAt: "2026-11-02T17:00:00.000Z", voidReason: "Se registró dos veces" }];
+    d.voidedExpenses = [
+      { id: 22, spentOn: "2026-11-06", categoryId: 3, category: "Agua", amountCents: 9_900, title: "SIAPA – Agua", hasReceipt: false, voidedOn: "2026-11-07", voidedAt: "2026-11-07T17:00:00.000Z", voidReason: "Monto equivocado" },
+    ];
+    d.changes = [
+      { kind: "fee", on: "2026-11-20", at: "2026-11-20T17:00:00.000Z", change: { kind: "standard-keep-exceptions", amountCents: 110_000, from: "2027-01" }, replacedCharges: 0 },
+      { kind: "handover", on: "2026-11-25", at: "2026-11-25T17:00:00.000Z", fromLabel: "Depto 2", toLabel: "Depto 1", totalCents: 500_000, differenceCents: -10_000 },
+    ];
+    return d;
+  }
+
+  it("lists voided expenses struck through, without counting them", async () => {
+    const m = gastosModel(withCorrections(), "2026-11", TODAY, null);
+    expect(m.totalCents).toBe(120_000);
+    expect(m.expenses.map((e) => [e.id, e.voidReason])).toEqual([
+      [22, "Monto equivocado"],
+      [21, undefined],
+    ]);
+    const page = await html(<GastosPage data={withCorrections()} today={TODAY} host="" m={m} />);
+    expect(page).toContain("Anulado: Monto equivocado");
+  });
+
+  it("keeps a voided payment in the apartment's history, without applying it", () => {
+    const m = deptoModel(withCorrections(), 1, TODAY)!;
+    expect(m.payments.find((p) => p.id === 13)).toMatchObject({ voidReason: "Se registró dos veces", covers: "" });
+    expect(m.status).toEqual(deptoModel(fixture(), 1, TODAY)!.status);
+  });
+
+  it("explains each change in the month it was made, newest first", () => {
+    const m = resumenModel(withCorrections(), "2026-11", TODAY);
+    expect(m.changes.map((c) => c.text)).toEqual([
+      "Depto 2 entregó la administración a Depto 1 con $5,000.00.",
+      "La cuota general cambia a $1,100.00 desde enero 2027.",
+      "Se anuló el gasto “SIAPA – Agua” por $99.00 del 6 de noviembre de 2026.",
+      "Se anuló un pago de Depto 1 por $790.00 del 21 de octubre de 2026. Esto cambió las cifras de octubre 2026.",
+    ]);
+    expect(m.changes[0]!.detail).toBe("Faltaron $100.00 respecto a los registros.");
+    expect(resumenModel(withCorrections(), "2026-10", TODAY).changes).toEqual([]);
   });
 });
