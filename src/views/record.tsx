@@ -381,6 +381,17 @@ export const GastoPage: FC<{
   </Layout>
 );
 
+/** Shown to an admin looking at a record they can't change: who recorded it, and who can. */
+export const LockedNote: FC<{ recordedBy: string; recordedByEmail: string; what: string }> = ({ recordedBy, recordedByEmail, what }) => (
+  <p class="notice locked" role="note">
+    <Icon name="lock" size={16} />
+    <span>
+      {recordedByEmail === "import" ? `Este ${what} se importó de la hoja de cálculo.` : `Este ${what} lo registró ${recordedBy}.`} Solo{" "}
+      {recordedByEmail === "import" ? "" : "esa persona o "}un Superadmin puede anularlo o agregarle comprobantes.
+    </span>
+  </p>
+);
+
 export const VoidForm: FC<{ action: string; what: string }> = ({ action, what }) => (
   <details class="omit danger">
     <summary class="button-like">Anular {what}</summary>
@@ -409,16 +420,18 @@ export interface PaymentDetail {
   reference: string | null;
   note: string | null;
   recordedBy: string;
+  recordedByEmail: string;
   createdAt: string;
   voidedAt: string | null;
   voidReason: string | null;
 }
 
-export const PagoDetailPage: FC<{ data: PublicData; viewer: Viewer; p: PaymentDetail; canRecord: boolean; ok?: string; error?: string }> = ({
+export const PagoDetailPage: FC<{ data: PublicData; viewer: Viewer; p: PaymentDetail; canRecord: boolean; locked: boolean; ok?: string; error?: string }> = ({
   data,
   viewer,
   p,
   canRecord,
+  locked,
   ok,
   error,
 }) => (
@@ -458,6 +471,7 @@ export const PagoDetailPage: FC<{ data: PublicData; viewer: Viewer; p: PaymentDe
         </dl>
       </section>
       {canRecord && !p.voidedAt && <VoidForm action={`/app/pagos/${p.id}/anular`} what="este pago" />}
+      {locked && !p.voidedAt && <LockedNote recordedBy={p.recordedBy} recordedByEmail={p.recordedByEmail} what="pago" />}
     </main>
   </Layout>
 );

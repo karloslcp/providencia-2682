@@ -8,7 +8,7 @@ import type { PublicData, PublicExpense, Voided } from "../db/public";
 import type { Viewer } from "../db/session";
 import { ReceiptPicker } from "./receipts";
 import { Icon, Layout } from "./components";
-import { VoidForm } from "./record";
+import { LockedNote, VoidForm } from "./record";
 import { dayLong, dayShortYear, MONTH_NAMES } from "./format";
 
 const SIZE = (b: number) => (b > 1_000_000 ? `${(b / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1000))} KB`);
@@ -58,9 +58,11 @@ export const ExpensePage: FC<{
   viewer: Viewer;
   e: PublicExpense & Partial<Voided>;
   canRecord: boolean;
+  /** An admin who can record, but not change this one (someone else recorded it). */
+  locked?: boolean;
   ok?: string;
   error?: string;
-}> = ({ data, priv, viewer, e, canRecord: canRecordAny, ok, error }) => {
+}> = ({ data, priv, viewer, e, canRecord: canRecordAny, locked, ok, error }) => {
   const info = priv.expenses.get(e.id);
   const voided = e.voidedOn !== undefined;
   const canRecord = canRecordAny && !voided;
@@ -137,6 +139,7 @@ export const ExpensePage: FC<{
           )}
         </section>
         {canRecord && <VoidForm action={`/app/gastos/${e.id}/anular`} what="este gasto" />}
+        {locked && !voided && info && <LockedNote recordedBy={info.recordedBy} recordedByEmail={info.recordedByEmail} what="gasto" />}
         <script src="/registro.js" defer />
       </main>
     </Layout>

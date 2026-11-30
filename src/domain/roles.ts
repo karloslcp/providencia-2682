@@ -64,3 +64,16 @@ export function effectiveRole(
 export function canRecord(role: Role | null, handoverAwaitingConfirmation: boolean): boolean {
   return role !== null && atLeast(role, "administracion") && !handoverAwaitingConfirmation;
 }
+
+/**
+ * Who may void a payment or expense, or add receipts to one: the person who
+ * recorded it (while they can record), or a Superadmin. When an admin's term
+ * or a substitution ends, what they recorded stays exactly as it is; the next
+ * admin can't change it either.
+ */
+export function canChangeRecord(viewer: { email: string; role: Role | null; handoverPending: boolean }, recordedBy: string): boolean {
+  if (!canRecord(viewer.role, viewer.handoverPending)) return false;
+  return viewer.role === "superadmin" || recordedBy.trim().toLowerCase() === viewer.email.trim().toLowerCase();
+}
+
+export const LOCKED_RECORD = "Solo quien lo registró o un Superadmin puede anularlo o agregarle comprobantes.";
