@@ -43,9 +43,63 @@ const icon = {
     </>
   ),
   chevron: <path d="M6 3.5L10.5 8 6 12.5" />,
+  coins: (
+    <>
+      <ellipse cx="8" cy="4.5" rx="5" ry="2" />
+      <path d="M3 4.5v3.5c0 1.1 2.2 2 5 2s5-.9 5-2V4.5M3 8v3.5c0 1.1 2.2 2 5 2s5-.9 5-2V8" />
+    </>
+  ),
+  repeat: (
+    <>
+      <path d="M2.5 7V6a2 2 0 012-2h8.5M11 2l2 2-2 2" />
+      <path d="M13.5 9v1a2 2 0 01-2 2H3M5 14l-2-2 2-2" />
+    </>
+  ),
+  people: (
+    <>
+      <circle cx="6" cy="5.5" r="2.3" />
+      <path d="M1.8 13.5c.4-2.3 2.1-3.6 4.2-3.6s3.8 1.3 4.2 3.6" />
+      <path d="M10.8 3.5a2.2 2.2 0 010 4.2M12.2 9.9c1.2.5 1.9 1.6 2.1 3.1" />
+    </>
+  ),
+  swap: (
+    <>
+      <path d="M2 5h11M10 2l3 3-3 3" />
+      <path d="M14 11H3M6 8l-3 3 3 3" />
+    </>
+  ),
+  person: (
+    <>
+      <circle cx="8" cy="5" r="2.6" />
+      <path d="M3 14c.5-2.8 2.5-4.4 5-4.4s4.5 1.6 5 4.4" />
+    </>
+  ),
+  shield: <path d="M8 1.5l5.5 2v4.2c0 3.2-2.3 5.7-5.5 6.8-3.2-1.1-5.5-3.6-5.5-6.8V3.5z" />,
+  qr: (
+    <>
+      <rect x="2" y="2" width="4.5" height="4.5" />
+      <rect x="9.5" y="2" width="4.5" height="4.5" />
+      <rect x="2" y="9.5" width="4.5" height="4.5" />
+      <path d="M9.5 9.5h1.5v1.5M14 9.5v4.5h-4.5v-1.5M12.5 12.5" />
+    </>
+  ),
+  receipt: (
+    <>
+      <path d="M3.5 1.5h9v13l-1.8-1.2-1.8 1.2-1.9-1.2-1.8 1.2-1.7-1.2z" />
+      <path d="M6 5.5h4M6 8.5h4" />
+    </>
+  ),
+  wallet: (
+    <>
+      <rect x="1.8" y="4" width="12.4" height="9.5" rx="1.5" />
+      <path d="M1.8 6.5h12.4M10.5 9.8h1.5" />
+    </>
+  ),
 };
 
-export const Icon: FC<{ name: keyof typeof icon; size?: number }> = ({ name, size = 16 }) => (
+export type IconName = keyof typeof icon;
+
+export const Icon: FC<{ name: IconName; size?: number }> = ({ name, size = 16 }) => (
   <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     {icon[name]}
   </svg>
@@ -88,22 +142,18 @@ export const Layout: FC<{
                 <Icon name="lock" size={14} /> {viewer.name} · <b>{ROLE_NAMES[viewer.role]}</b>
               </span>
               <span class="session-links">
-                {(viewer.role === "administracion" || viewer.role === "superadmin") && (
+                {viewer.handoverToConfirm && (
+                  <a href="/app/traspaso" aria-current={tab === "traspaso" ? "page" : undefined} class="attention">
+                    Confirmar traspaso
+                  </a>
+                )}
+                {viewer.role === "administracion" || viewer.role === "superadmin" ? (
                   <a href="/app/inicio" aria-current={tab === "inicio" ? "page" : undefined}>
                     Administrar
                   </a>
-                )}
-                {(viewer.holdsTerm || viewer.role === "superadmin" || viewer.handoverToConfirm) && (
-                  <a href="/app/traspaso" aria-current={tab === "traspaso" ? "page" : undefined} class={viewer.handoverToConfirm ? "attention" : undefined}>
-                    Traspaso
-                  </a>
-                )}
-                <a href="/app/personal" aria-current={tab === "personal" ? "page" : undefined}>
-                  Personal
-                </a>
-                {viewer.role === "superadmin" && (
-                  <a href="/app/usuarios" aria-current={tab === "usuarios" ? "page" : undefined}>
-                    Usuarios
+                ) : (
+                  <a href="/app/personal" aria-current={tab === "personal" ? "page" : undefined}>
+                    Personal
                   </a>
                 )}
                 <a href="/cdn-cgi/access/logout">Salir</a>
