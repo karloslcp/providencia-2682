@@ -176,7 +176,7 @@ export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, hos
           <div>
             <h2 id="compartir">Abre esta página cuando quieras</h2>
             <p>
-              Escribe <b>{host}</b> en el navegador. No necesitas cuenta ni contraseña.
+              Escribe <b>{host}</b> en el navegador. Para ver los comprobantes y todos los detalles, pide tu acceso a la administración.
             </p>
           </div>
         </section>
@@ -300,7 +300,7 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, view
               {m.payments.map((p) => (
                 <li class={p.voidReason !== undefined ? "is-voided" : undefined}>
                   <div class="row" style="font-weight:700">
-                    {priv ? <a href={`/app/pagos/${p.id}`}>{dayShortYear(p.paidOn)}</a> : <span>{dayShortYear(p.paidOn)}</span>}
+                    {priv ? <a class="row-link" href={`/app/pagos/${p.id}`}>{dayShortYear(p.paidOn)}</a> : <span>{dayShortYear(p.paidOn)}</span>}
                     <span class="num">{p.voidReason !== undefined ? <s>{formatCents(p.amountCents)}</s> : formatCents(p.amountCents)}</span>
                   </div>
                   {p.voidReason !== undefined && <div class="void-note">Anulado: {p.voidReason}. No cuenta.</div>}
@@ -365,7 +365,7 @@ export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m, viewer, p
               <li class={e.voidReason !== undefined ? "expense is-voided" : "expense"}>
                 <div class="row">
                   {priv ? (
-                    <a href={`/app/gastos/${e.id}`} style="font-weight:600">
+                    <a class="row-link" href={`/app/gastos/${e.id}`} style="font-weight:600">
                       {e.title}
                     </a>
                   ) : (
