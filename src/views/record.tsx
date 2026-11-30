@@ -223,16 +223,15 @@ export const PagoPage: FC<{
             </label>
           </div>
         </fieldset>
-        <label class="field">
-          Referencia <span class="small muted" style="font-weight:400">(opcional, solo con sesión)</span>
-          <input name="referencia" value={values.referencia ?? ""} placeholder="Clave de rastreo o folio" />
-        </label>
-        <label class="field">
-          Nota <span class="small muted" style="font-weight:400">(opcional, solo con sesión)</span>
-          <textarea name="nota" rows={2}>
-            {values.nota ?? ""}
-          </textarea>
-        </label>
+        <details class="note" open={!!values.nota}>
+          <summary class="small">Agregar una nota (opcional)</summary>
+          <label class="field" style="margin-top:8px">
+            Nota
+            <textarea name="nota" rows={2}>
+              {values.nota ?? ""}
+            </textarea>
+          </label>
+        </details>
         <section id="vista-previa" class="card stack" aria-live="polite">
           <p class="muted" style="margin:0">
             Elige el departamento y el monto para ver a qué meses se aplica.
@@ -367,7 +366,7 @@ export const GastoPage: FC<{
         <details class="note" open={!!values.nota}>
           <summary class="small">Agregar una nota interna (opcional)</summary>
           <label class="field" style="margin-top:8px">
-            Nota <span class="small muted" style="font-weight:400">(solo con sesión)</span>
+            Nota
             <textarea name="nota" rows={2}>
               {values.nota ?? ""}
             </textarea>

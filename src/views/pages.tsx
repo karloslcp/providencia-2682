@@ -4,7 +4,7 @@ import { formatCents } from "../domain/money";
 import type { PublicData } from "../db/public";
 import type { PrivateExtras } from "../db/private";
 import type { Viewer } from "../db/session";
-import { Icon, Layout, MonthSwitcher, StatusPill, statusDetail } from "./components";
+import { Icon, Layout, MonthSwitcher, StatusPill, statusDetail, ReceiptBadge } from "./components";
 import { dayLong, dayShort, dayShortYear, monthShort } from "./format";
 import type { ApartmentRow, DeptoModel, GastosModel, ResumenModel } from "./model";
 
@@ -72,12 +72,27 @@ export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, hos
           <h2 id="fondos" class="muted" style="font-size:1rem;font-weight:600">
             Fondos disponibles
           </h2>
-          <div class="big num">{formatCents(r.fondosDisponiblesCents)}</div>
+          {viewer ? (
+            <div class="big num">{formatCents(r.fondosDisponiblesCents)}</div>
+          ) : (
+            // What the admin holds isn't for anyone who scans the poster: the amount never leaves the server.
+            <div class="big num masked">
+              <Icon name="lock" size={26} />
+              <span aria-label="Oculto">$ •••••</span>
+            </div>
+          )}
           <div class="small muted">{m.nav.isCurrent ? `al ${dayLong(today)}` : `al cierre del mes, ${dayLong(m.nav.asOf)}`}</div>
           <dl class="lines">
             <div>
               <dt>Fondos a inicio de mes</dt>
-              <dd>{formatCents(r.fondosInicioCents)}</dd>
+              {viewer ? (
+                <dd>{formatCents(r.fondosInicioCents)}</dd>
+              ) : (
+                <dd class="masked">
+                  <Icon name="lock" size={14} />
+                  <span aria-label="Oculto">•••••</span>
+                </dd>
+              )}
             </div>
             <div>
               <dt>+ Cuotas pagadas en el mes</dt>
@@ -97,6 +112,11 @@ export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, hos
               <span>Cuotas anteriores aún no pagadas</span>
               <b class="num">{formatCents(r.cuotasAnterioresNoPagadasCents)}</b>
             </div>
+          {!viewer && (
+            <a class="unlock" href="/app/">
+              <Icon name="lock" size={16} /> Los fondos se ven al iniciar sesión. Entrar
+            </a>
+          )}
           </div>
         </section>
 
@@ -143,7 +163,7 @@ export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, hos
             <ul class="list">
               {m.changes.map((ch) => (
                 <li class="expense">
-                  <span>{ch.text}</span>
+                  <span>{viewer ? (ch.textWithFunds ?? ch.text) : ch.text}</span>
                   {ch.detail && <span class="small muted">{ch.detail}</span>}
                   <span class="small muted">{dayLong(ch.on)}</span>
                 </li>
@@ -360,12 +380,7 @@ export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m, viewer, p
                   <span>
                     {dayShort(e.spentOn)} · {e.category}
                   </span>
-                  {e.hasReceipt && (
-                    <span style="display:inline-flex;align-items:center;gap:4px">
-                      <Icon name="lock" size={14} />
-                      Con comprobante
-                    </span>
-                  )}
+                  {e.hasReceipt && <ReceiptBadge open={!!priv} />}
                 </div>
                 {priv?.expenses.get(e.id) && <div class="small muted">Pagado a: {priv.expenses.get(e.id)!.payeeName}</div>}
               </li>
