@@ -6,14 +6,15 @@ import type { PublicData } from "../db/public";
 import type { FormOptions, RecentRecord } from "../db/records";
 import type { Viewer } from "../db/session";
 import { Flash } from "./app";
-import { Layout, StatusPill, statusDetail } from "./components";
+import { Icon, Layout, StatusPill, statusDetail } from "./components";
 import { dayLong, dayShortYear, monthLower } from "./format";
 import type { PaymentPreview, ResumenModel } from "./model";
 import { BillsSection, type DueBill } from "./recurring";
+import { ReceiptPicker } from "./receipts";
 
 export const PausedNotice: FC = () => (
   <p class="notice err" role="alert">
-    Hay una entrega de administración esperando confirmación: el registro de pagos y gastos está en pausa hasta que se confirme o se cancele.
+    Hay un traspaso de la administración esperando confirmación: el registro de pagos y gastos está en pausa hasta que se confirme o se cancele.
   </p>
 );
 
@@ -45,7 +46,7 @@ export const InicioPage: FC<{
               {notice.daysLeft >= 0
                 ? `El cambio de administración es a más tardar el ${dayLong(notice.endsOn)} (faltan ${notice.daysLeft} días).`
                 : `El cambio de administración era el ${dayLong(notice.endsOn)}, hace ${-notice.daysLeft} días.`}{" "}
-              Cuando se elija a quien sigue, <a href="/app/entrega">prepara la entrega de fondos</a>.
+              Cuando se elija a quien sigue, <a href="/app/traspaso">prepara el traspaso</a>.
             </p>
           </section>
         )}
@@ -120,6 +121,7 @@ export const InicioPage: FC<{
           )}
         </section>
 
+        <script src="/registro.js" defer />
         <nav class="grid2" aria-label="Configuración">
           <a class="btn" href="/app/cuotas">
             Cuotas
@@ -135,8 +137,8 @@ export const InicioPage: FC<{
               <a class="btn" href="/app/suplentes">
                 Suplentes
               </a>
-              <a class="btn" href="/app/entrega">
-                Entrega
+              <a class="btn" href="/app/traspaso">
+                Traspaso
               </a>
             </>
           )}
@@ -211,7 +213,7 @@ export const PagoPage: FC<{
           </p>
         </section>
         <button class="primary" type="submit">
-          Guardar pago
+          Registrar pago
         </button>
         <p class="small muted" style="margin:0">
           Los pagos no se borran: si hay un error, se anulan con un motivo y queda registrado quién lo hizo.
@@ -258,87 +260,95 @@ export const GastoPage: FC<{
       <h2 style="font-size:1.6rem">Registrar gasto</h2>
       <Flash error={error} />
       <form method="post" action="/app/gastos/nuevo" enctype="multipart/form-data" class="stack" id="gasto">
-        <div class="grid2">
-          <label class="field">
-            Fecha
-            <input name="fecha" type="date" required max={todayIso} min={options.earliest} value={values.fecha ?? todayIso} />
-          </label>
-          <label class="field">
-            Categoría
-            <select name="categoria" required>
-              <option value="">Elige…</option>
-              {options.categories.map((c) => (
-                <option value={String(c.id)} selected={values.categoria === String(c.id)}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <label class="field">
-          Pagado a
-          <select name="beneficiario" required>
-            <option value="">Elige…</option>
-            {options.payees.map((p) => (
-              <option value={String(p.id)} data-label={p.publicLabel} selected={values.beneficiario === String(p.id)}>
-                {p.name}
-                {p.publicLabel !== p.name ? ` (en público: ${p.publicLabel})` : ""}
-              </option>
+        <fieldset class="step">
+          <legend>¿En qué se gastó?</legend>
+          <div class="grid2">
+            {options.categories.map((c) => (
+              <label class="choice wrap">
+                <input type="radio" name="categoria" value={String(c.id)} required checked={values.categoria === String(c.id)} /> {c.name}
+              </label>
             ))}
-            <option value="nuevo" selected={values.beneficiario === "nuevo"}>
-              + Alguien nuevo…
-            </option>
-          </select>
-        </label>
-        <div class="card stack" id="nuevo-beneficiario" hidden={values.beneficiario !== "nuevo"}>
-          <label class="field">
-            Nombre
-            <input name="nuevo_nombre" value={values.nuevo_nombre ?? ""} placeholder="Ferretería, empresa o persona" />
-          </label>
-          <label class="field">
-            Cómo aparece en público
-            <input name="nuevo_etiqueta" value={values.nuevo_etiqueta ?? ""} placeholder="Si es una persona: “Plomero”, “Jardinero”…" />
-          </label>
-          <p class="small muted" style="margin:0">
-            Si es un negocio, deja vacío y se mostrará su nombre. Si es una persona, escribe su oficio: su nombre solo se ve con sesión.
+          </div>
+        </fieldset>
+
+        <fieldset class="step" id="pagado-a">
+          <legend>¿A quién se le pagó?</legend>
+          <p class="small muted payee-hint" hidden>
+            Primero elige en qué se gastó.
           </p>
-        </div>
-        <label class="field">
-          Descripción <span class="small muted" style="font-weight:400">(todos la verán)</span>
-          <input name="descripcion" required value={values.descripcion ?? ""} placeholder="Salario semanal, recibo de agua, focos…" />
-        </label>
+          <p class="small muted payee-none" hidden>
+            Nadie ha cobrado en esta categoría todavía.
+          </p>
+          <div class="stack payee-list" style="gap:8px">
+            {options.payees.map((p) => (
+              <label class="choice wrap payee" data-cats={p.categoryIds.join(",")} data-label={p.publicLabel} data-desc={p.lastDescription ?? ""}>
+                <input type="radio" name="beneficiario" value={String(p.id)} required checked={values.beneficiario === String(p.id)} />
+                <span>
+                  {p.name}
+                  {p.publicLabel !== p.name && <span class="small muted block">En público: {p.publicLabel}</span>}
+                </span>
+              </label>
+            ))}
+          </div>
+          <button type="button" class="link-button payee-all" hidden>
+            Ver a todos
+          </button>
+          <details class="new-payee" open={values.beneficiario === "nuevo"}>
+            <summary class="button-like">
+              <span class="when-closed">
+                <Icon name="plus" size={18} /> Agregar a alguien nuevo
+              </span>
+              <span class="when-open">Cancelar y elegir de la lista</span>
+            </summary>
+            <div class="stack" style="margin-top:12px">
+              <label class="choice wrap new-payee-check">
+                <input type="radio" name="beneficiario" value="nuevo" checked={values.beneficiario === "nuevo"} /> Es alguien nuevo
+              </label>
+              <label class="field">
+                Nombre
+                <input name="nuevo_nombre" value={values.nuevo_nombre ?? ""} placeholder="Ferretería, empresa o persona" />
+              </label>
+              <label class="field">
+                Cómo aparece en público
+                <input name="nuevo_etiqueta" value={values.nuevo_etiqueta ?? ""} placeholder="Si es una persona: “Plomero”, “Jardinero”…" />
+              </label>
+              <p class="small muted" style="margin:0">
+                Si es un negocio, deja vacío y se mostrará su nombre. Si es una persona, escribe su oficio: su nombre solo se ve con sesión.
+              </p>
+            </div>
+          </details>
+        </fieldset>
+
         <div class="grid2">
           <label class="field">
             Monto
             <input name="monto" inputmode="decimal" required placeholder="0.00" value={values.monto ?? ""} autocomplete="off" />
           </label>
-          <fieldset style="border:0;margin:0;padding:0">
-            <legend style="font-weight:600;margin-bottom:6px">¿Cómo se pagó?</legend>
-            <label class="choice">
-              <input type="radio" name="metodo" value="cash" checked={values.metodo !== "transfer"} /> Efectivo
-            </label>
-            <label class="choice" style="margin-top:6px">
-              <input type="radio" name="metodo" value="transfer" checked={values.metodo === "transfer"} /> Transferencia
-            </label>
-          </fieldset>
+          <label class="field">
+            Fecha
+            <input name="fecha" type="date" required max={todayIso} min={options.earliest} value={values.fecha ?? todayIso} />
+          </label>
         </div>
         <label class="field">
-          Nota interna <span class="small muted" style="font-weight:400">(opcional, solo con sesión)</span>
-          <textarea name="nota" rows={2}>
-            {values.nota ?? ""}
-          </textarea>
+          Descripción <span class="small muted" style="font-weight:400">(todos la verán)</span>
+          <input name="descripcion" required value={values.descripcion ?? ""} placeholder="Pago semanal, recibo de agua, focos…" />
         </label>
-        <label class="field">
-          Comprobantes <span class="small muted" style="font-weight:400">(fotos o PDF; solo con sesión)</span>
-          <input name="archivos" type="file" accept="image/*,application/pdf" multiple capture="environment" />
-        </label>
-        <p class="small muted archivos-info" style="margin:0" />
-        <section class="card stack" style="border-style:dashed">
+        <p class="preview">
           <span class="eyebrow">Así se verá en público</span>
           <b id="vista-publica">—</b>
-        </section>
+        </p>
+        <ReceiptPicker />
+        <details class="note" open={!!values.nota}>
+          <summary class="small">Agregar una nota interna (opcional)</summary>
+          <label class="field" style="margin-top:8px">
+            Nota <span class="small muted" style="font-weight:400">(solo con sesión)</span>
+            <textarea name="nota" rows={2}>
+              {values.nota ?? ""}
+            </textarea>
+          </label>
+        </details>
         <button class="primary" type="submit">
-          Guardar gasto
+          Registrar gasto
         </button>
       </form>
       <script src="/registro.js" defer />

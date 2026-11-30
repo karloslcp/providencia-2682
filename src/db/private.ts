@@ -17,11 +17,14 @@ export async function loadPrivateExtras(db: D1Database): Promise<PrivateExtras> 
   const [apts, expenses, attachments, payments] = await db.batch([
     db.prepare("SELECT id, tenant_name FROM apartments WHERE tenant_name IS NOT NULL AND tenant_name <> ''"),
     db.prepare(
-      `SELECT e.id, p.name AS payee_name, e.internal_note, e.method, e.recorded_by
-         FROM expenses e JOIN payees p ON p.id = e.payee_id WHERE e.voided_at IS NULL`,
+      `SELECT e.id, p.name AS payee_name, e.internal_note, e.method, COALESCE(u.name, e.recorded_by) AS recorded_by
+         FROM expenses e JOIN payees p ON p.id = e.payee_id LEFT JOIN users u ON u.email = e.recorded_by`,
     ),
     db.prepare("SELECT id, expense_id, original_name, mime, size_bytes FROM attachments WHERE expense_id IS NOT NULL ORDER BY id"),
-    db.prepare("SELECT id, method, reference, note, recorded_by FROM payments WHERE voided_at IS NULL"),
+    db.prepare(
+      `SELECT p.id, p.method, p.reference, p.note, COALESCE(u.name, p.recorded_by) AS recorded_by
+         FROM payments p LEFT JOIN users u ON u.email = p.recorded_by`,
+    ),
   ]);
   type R = Record<string, unknown>;
   const rows = (r: D1Result | undefined) => (r?.results ?? []) as R[];

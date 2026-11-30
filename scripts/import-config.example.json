@@ -14,8 +14,8 @@
       "every": 1,
       "unit": "week",
       "remind": 1,
-      "concept": "salario semanal",
-      "description": "Salario semanal"
+      "concept": "pago semanal",
+      "description": "Pago semanal"
     },
     "SIAPA": {
       "every": 1,

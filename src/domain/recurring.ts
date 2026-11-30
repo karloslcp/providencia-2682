@@ -32,7 +32,7 @@ export type ReminderState =
   | { kind: "overdue"; daysLate: number };
 
 /**
- * "No aplica": skipping an occurrence needs a reason that every tenant will
+ * "Omitir este pago": skipping an occurrence needs a reason that every tenant will
  * see on the public expense list. Returns the trimmed reason or throws.
  */
 export function skipReason(input: string): string {
@@ -52,7 +52,7 @@ export function reminderState(nextDueOn: IsoDate, remindDaysBefore: number, toda
 
 export interface RecurringBill extends Recurrence {
   id: number;
-  /** Logged-in only: may contain a person's name ("Nombre · salario semanal"). */
+  /** Logged-in only: may contain a person's name ("Nombre · pago semanal"). */
   title: string;
   publicDescription: string;
   payeeId: number;
@@ -65,8 +65,6 @@ export interface RecurringBill extends Recurrence {
   nextDueOn: IsoDate;
   remindDaysBefore: number;
   active: boolean;
-  /** How the last occurrence was paid, to preselect it next time. */
-  lastMethod: "cash" | "transfer" | null;
 }
 
 /** The weekly salary in effect on a date, or null before the first one. */

@@ -410,7 +410,7 @@ Hoy: ${today} · Cuotas hasta: ${until}
 | Actividades | ${actividades.length} |
 | Cuota estándar | ${formatCents(standardCents)} desde ${firstPeriod} |
 | Excepciones | ${overrides.map((o) => `Depto ${o.apartmentId}: ${o.amountCents === null ? "estándar" : formatCents(o.amountCents)} desde ${o.effectiveFrom}`).join("; ") || "ninguna"} |
-| Salario de ${EMPLOYEE.name} | ${salaryHistory.map((s) => `${formatCents(s.weeklyCents)} desde ${s.from}`).join("; ")} |
+| Pago semanal de ${EMPLOYEE.name} | ${salaryHistory.map((s) => `${formatCents(s.weeklyCents)} desde ${s.from}`).join("; ")} |
 | Fondos disponibles (${until}) | ${formatCents(last.fondosDisponiblesCents)} |
 
 ## Mes por mes, contra las reglas de la hoja

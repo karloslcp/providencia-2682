@@ -1,6 +1,6 @@
 import type { HandoverDraftInput, SubstituteInput } from "../domain/forms";
 import { FormError } from "../domain/forms";
-import { estimateCustody, HandoverError, nextStatus, type Custody, type HandoverAction, type HandoverStatus, type Movement } from "../domain/handover";
+import { HandoverError, nextStatus, type HandoverAction, type HandoverStatus } from "../domain/handover";
 import type { Role } from "../domain/roles";
 import { audit } from "./admin";
 import type { Viewer } from "./session";
@@ -21,8 +21,11 @@ export interface HandoverRow {
   toApartmentId: number;
   toApartmentLabel: string;
   expectedFundsCents: number;
-  cashCents: number;
-  transferCents: number;
+  /**
+   * What was handed over. Stored in cash_cents (transfer_cents stays 0):
+   * the split between cash and bank was dropped, it's up to each admin.
+   */
+  amountCents: number;
   differenceNote: string | null;
   itemsNote: string | null;
   createdBy: string;
@@ -56,8 +59,7 @@ const toRow = (r: R): HandoverRow => ({
   toApartmentId: Number(r.to_apartment_id),
   toApartmentLabel: String(r.to_label),
   expectedFundsCents: Number(r.expected_funds_cents),
-  cashCents: Number(r.cash_cents),
-  transferCents: Number(r.transfer_cents),
+  amountCents: Number(r.cash_cents) + Number(r.transfer_cents),
   differenceNote: str(r.difference_note),
   itemsNote: str(r.items_note),
   createdBy: String(r.created_by),
@@ -75,8 +77,6 @@ export interface OpenTermRow {
   userEmail: string;
   userName: string;
   startedAt: string;
-  receivedCashCents: number;
-  receivedTransferCents: number;
 }
 
 export interface HandoverState {
@@ -87,7 +87,6 @@ export interface HandoverState {
   past: HandoverRow[];
   /** Active users with an apartment who could receive the administration. */
   candidates: { email: string; name: string; apartmentLabel: string }[];
-  custody: Custody | null;
 }
 
 export async function loadHandoverState(db: D1Database): Promise<HandoverState> {
@@ -111,47 +110,24 @@ export async function loadHandoverState(db: D1Database): Promise<HandoverState> 
         userEmail: String(t.user_email),
         userName: String(t.name),
         startedAt: String(t.started_at),
-        receivedCashCents: Number(t.received_cash_cents),
-        receivedTransferCents: Number(t.received_transfer_cents),
       }
     : null;
   const p = rows(pending)[0];
   const pendingRow = p ? toRow(p) : null;
 
   let lastRejection: HandoverState["lastRejection"] = null;
-  let custody: Custody | null = null;
-  const [rejection, movements] = await Promise.all([
-    pendingRow
-      ? db
-          .prepare(
-            `SELECT user_email, after_json, at FROM audit_log
-              WHERE entity = 'handovers' AND entity_id = ? AND action = 'reject' ORDER BY id DESC LIMIT 1`,
-          )
-          .bind(String(pendingRow.id))
-          .first<R>()
-      : null,
-    openTerm
-      ? db.batch([
-          db.prepare("SELECT paid_on AS d, amount_cents, method FROM payments WHERE voided_at IS NULL AND paid_on >= ?").bind(openTerm.startedAt.slice(0, 10)),
-          db.prepare("SELECT spent_on AS d, amount_cents, method FROM expenses WHERE voided_at IS NULL AND spent_on >= ?").bind(openTerm.startedAt.slice(0, 10)),
-        ])
-      : null,
-  ]);
+  const rejection = pendingRow
+    ? await db
+        .prepare(
+          `SELECT user_email, after_json, at FROM audit_log
+            WHERE entity = 'handovers' AND entity_id = ? AND action = 'reject' ORDER BY id DESC LIMIT 1`,
+        )
+        .bind(String(pendingRow.id))
+        .first<R>()
+    : null;
   if (rejection) {
     const after = JSON.parse(String(rejection.after_json ?? "{}")) as { reason?: string };
     lastRejection = { by: String(rejection.user_email), reason: after.reason ?? "", at: String(rejection.at) };
-  }
-  if (openTerm && movements) {
-    const mv = (r: R): Movement => ({
-      createdAt: String(r.d),
-      amountCents: Number(r.amount_cents),
-      method: r.method === "cash" || r.method === "transfer" ? r.method : null,
-    });
-    custody = estimateCustody(
-      { startedAt: openTerm.startedAt.slice(0, 10), receivedCashCents: openTerm.receivedCashCents, receivedTransferCents: openTerm.receivedTransferCents },
-      rows(movements[0]).map(mv),
-      rows(movements[1]).map(mv),
-    );
   }
 
   return {
@@ -162,7 +138,6 @@ export async function loadHandoverState(db: D1Database): Promise<HandoverState> 
     candidates: rows(candidates)
       .filter((c) => !openTerm || String(c.email) !== openTerm.userEmail)
       .map((c) => ({ email: String(c.email), name: String(c.name), apartmentLabel: String(c.label) })),
-    custody,
   };
 }
 
@@ -174,15 +149,15 @@ export const actsForOutgoing = (v: Viewer) => v.holdsTerm || v.role === "superad
 /** Creates the draft, or updates the pending draft. */
 export async function saveHandoverDraft(db: D1Database, by: Viewer, state: HandoverState, input: HandoverDraftInput, expectedFundsCents: number) {
   if (!state.openTerm) throw new FormError("No hay un turno abierto. Un Superadmin debe registrar el primero en Usuarios.");
-  if (!actsForOutgoing(by)) throw new FormError("Solo la administración saliente puede preparar la entrega.");
+  if (!actsForOutgoing(by)) throw new FormError("Solo la administración saliente puede preparar el traspaso.");
   const to = await db
     .prepare("SELECT apartment_id FROM users WHERE email = ? AND active = 1 AND apartment_id IS NOT NULL")
     .bind(input.toEmail)
     .first<{ apartment_id: number }>();
   if (!to) throw new FormError("Esa persona no tiene departamento asignado.");
   const h = state.pending;
-  if (h && h.status !== "draft") throw new FormError("La entrega ya se envió: espera la confirmación o cancélala.");
-  const values = [input.toEmail, Number(to.apartment_id), expectedFundsCents, input.cashCents, input.transferCents, input.differenceNote, input.itemsNote];
+  if (h && h.status !== "draft") throw new FormError("El traspaso ya se envió: espera la confirmación o cancélalo.");
+  const values = [input.toEmail, Number(to.apartment_id), expectedFundsCents, input.amountCents, 0, input.differenceNote, input.itemsNote];
   try {
     if (!h) {
       const row = await db
@@ -206,7 +181,7 @@ export async function saveHandoverDraft(db: D1Database, by: Viewer, state: Hando
     ]);
     return h.id;
   } catch (e) {
-    if (isConstraint(e)) throw new FormError("Ya hay otra entrega en curso.");
+    if (isConstraint(e)) throw new FormError("Ya hay otro traspaso en curso.");
     throw e;
   }
 }
@@ -219,8 +194,7 @@ function check(h: HandoverRow, action: HandoverAction, role: Role, expectedFunds
         fromUserEmail: h.fromEmail,
         toUserEmail: h.toEmail,
         expectedFundsCents,
-        cashCents: h.cashCents,
-        transferCents: h.transferCents,
+        amountCents: h.amountCents,
         differenceNote: h.differenceNote,
       },
       action,
@@ -243,7 +217,7 @@ export async function sendHandover(db: D1Database, by: Viewer, h: HandoverRow, e
     db
       .prepare("UPDATE handovers SET status = 'sent', sent_at = ?, expected_funds_cents = ? WHERE id = ? AND status = 'draft'")
       .bind(at, expectedFundsCents, h.id),
-    audit(db, by.email, "send", "handovers", String(h.id), { status: h.status }, { status: "sent", expectedFundsCents, cashCents: h.cashCents, transferCents: h.transferCents }),
+    audit(db, by.email, "send", "handovers", String(h.id), { status: h.status }, { status: "sent", expectedFundsCents, amountCents: h.amountCents }),
   ]);
 }
 
@@ -263,7 +237,7 @@ export async function confirmHandover(db: D1Database, by: Viewer, h: HandoverRow
         `INSERT INTO admin_terms (apartment_id, user_email, started_at, received_cash_cents, received_transfer_cents, handover_id)
          VALUES (?, ?, ?, ?, ?, ?)`,
       )
-      .bind(h.toApartmentId, h.toEmail, at, h.cashCents, h.transferCents, h.id),
+      .bind(h.toApartmentId, h.toEmail, at, h.amountCents, 0, h.id),
     db.prepare("UPDATE substitutes SET revoked_at = ?, revoked_by = 'entrega' WHERE revoked_at IS NULL").bind(at),
     audit(db, by.email, "confirm", "handovers", String(h.id), { status: "sent" }, { status: "completed", newAdmin: h.toEmail }),
   ]);

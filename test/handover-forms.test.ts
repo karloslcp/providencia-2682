@@ -4,11 +4,10 @@ import { FormError, reasonText, validateHandoverDraft, validateSubstitute } from
 describe("handover form", () => {
   const ctx = { candidates: ["nuevo@example.com"] };
 
-  it("accepts cash and transfer, with empty meaning zero", () => {
-    expect(validateHandoverDraft({ recibe: "Nuevo@Example.com", efectivo: "2,500", transferencia: "", otros: " Llaves  del cuarto " }, ctx)).toEqual({
+  it("takes one amount, with empty meaning zero", () => {
+    expect(validateHandoverDraft({ recibe: "Nuevo@Example.com", monto: "2,500", otros: " Llaves  del cuarto " }, ctx)).toEqual({
       toEmail: "nuevo@example.com",
-      cashCents: 250000,
-      transferCents: 0,
+      amountCents: 250000,
       differenceNote: null,
       itemsNote: "Llaves del cuarto",
     });
@@ -16,8 +15,8 @@ describe("handover form", () => {
 
   it("needs someone to receive it, and no negative amounts", () => {
     expect(() => validateHandoverDraft({ recibe: "otro@example.com" }, ctx)).toThrow(FormError);
-    expect(() => validateHandoverDraft({ recibe: "nuevo@example.com", efectivo: "-1" }, ctx)).toThrow(FormError);
-    expect(() => validateHandoverDraft({ recibe: "nuevo@example.com", efectivo: "mil" }, ctx)).toThrow(FormError);
+    expect(() => validateHandoverDraft({ recibe: "nuevo@example.com", monto: "-1" }, ctx)).toThrow(FormError);
+    expect(() => validateHandoverDraft({ recibe: "nuevo@example.com", monto: "mil" }, ctx)).toThrow(FormError);
   });
 
   it("asks for a real reason", () => {
