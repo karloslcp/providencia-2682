@@ -201,5 +201,25 @@ export const CLIENT_JS = `
       Array.prototype.forEach.call(document.querySelectorAll("details.bill[open]"), function (o) { if (o !== d) o.open = false; });
     });
   });
+
+  // PDF receipts: show the PDF itself where the browser can display it inline
+  // (iPhone, computers). Elsewhere (Chrome on Android) the "Ver PDF" tile stays.
+  if (navigator.pdfViewerEnabled) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-pdf]"), function (tile) {
+      var frame = document.createElement("iframe");
+      frame.src = tile.getAttribute("data-pdf") + "#view=FitH";
+      frame.title = "Vista previa del PDF";
+      var face = tile.querySelector(".pdf-face");
+      // The tile was a link; with the PDF inside, keep "Ver PDF" as the link.
+      var holder = document.createElement("div");
+      holder.className = "pdf-tile";
+      holder.appendChild(frame);
+      var open = document.createElement("a");
+      open.href = tile.getAttribute("href");
+      open.textContent = "Abrir " + (tile.querySelector(".pdf-name").textContent || "PDF");
+      holder.appendChild(open);
+      tile.parentNode.replaceChild(holder, tile);
+    });
+  }
 })();
 `;
