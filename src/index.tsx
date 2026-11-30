@@ -20,7 +20,7 @@ import {
 } from "./domain/forms";
 import { billsToShow, expectedAmount, skipReason, type RecurringBill } from "./domain/recurring";
 import { termEndNotice } from "./domain/handover";
-import { canRecord } from "./domain/roles";
+import { canRecord, canChangeRecord, LOCKED_RECORD } from "./domain/roles";
 import { addAttachments, loadFormOptions, loadRecent, recordExpense, recordPayment, voidRecord } from "./db/records";
 import { addUser, AdminError, createFirstTerm, loadAdminState, setTenantNames, setTermEndMonth, updateUser } from "./db/admin";
 import { formatPhone } from "./domain/contact";
@@ -219,13 +219,15 @@ app.get("/app/gastos/:id{[0-9]+}", async (c) => {
   const e = data.expenses.find((x) => x.id === id) ?? data.voidedExpenses.find((x) => x.id === id);
   if (!e) return c.html(<NotFoundPage buildingName={data.buildingName} />, 404);
   const v = c.get("viewer");
+  const recordedBy = priv.expenses.get(id)?.recordedByEmail ?? "";
   return c.html(
     <ExpensePage
       data={data}
       priv={priv}
       viewer={v}
       e={e}
-      canRecord={canRecord(v.role, v.handoverPending)}
+      canRecord={canChangeRecord(v, recordedBy)}
+      locked={canRecord(v.role, v.handoverPending) && !canChangeRecord(v, recordedBy)}
       ok={c.req.query("ok")}
       error={c.req.query("error")}
     />,
@@ -375,12 +377,21 @@ app.get("/app/pagos/:id{[0-9]+}", async (c) => {
     reference: row.reference === null ? null : String(row.reference),
     note: row.note === null ? null : String(row.note),
     recordedBy: String(row.recorder_name ?? row.recorded_by),
+    recordedByEmail: String(row.recorded_by),
     createdAt: String(row.created_at),
     voidedAt: row.voided_at === null ? null : String(row.voided_at),
     voidReason: row.void_reason === null ? null : String(row.void_reason),
   };
   return c.html(
-    <PagoDetailPage data={data} viewer={v} p={p} canRecord={canRecord(v.role, v.handoverPending)} ok={c.req.query("ok")} error={c.req.query("error")} />,
+    <PagoDetailPage
+      data={data}
+      viewer={v}
+      p={p}
+      canRecord={canChangeRecord(v, p.recordedByEmail)}
+      locked={canRecord(v.role, v.handoverPending) && !canChangeRecord(v, p.recordedByEmail)}
+      ok={c.req.query("ok")}
+      error={c.req.query("error")}
+    />,
   );
 });
 
@@ -434,8 +445,9 @@ app.post("/app/gastos/:id{[0-9]+}/comprobantes", recorder, async (c) => {
   try {
     if (files.length === 0) throw new FormError("Elige al menos un archivo.");
     checkFiles(files);
-    const exists = await c.env.DB.prepare("SELECT 1 FROM expenses WHERE id = ? AND voided_at IS NULL").bind(id).first();
+    const exists = await c.env.DB.prepare("SELECT recorded_by FROM expenses WHERE id = ? AND voided_at IS NULL").bind(id).first<{ recorded_by: string }>();
     if (!exists) throw new FormError("Ese gasto no existe o está anulado.");
+    if (!canChangeRecord(c.get("viewer"), exists.recorded_by)) throw new FormError(LOCKED_RECORD);
     await addAttachments(c.env.DB, c.env.RECEIPTS, c.get("viewer"), id, files);
     return c.redirect(`/app/gastos/${id}?ok=${encodeURIComponent("Comprobante agregado.")}`, 303);
   } catch (e) {

@@ -1,4 +1,5 @@
-import { FILE_TYPES, type ExpenseInput, type PaymentInput } from "../domain/forms";
+import { FILE_TYPES, FormError, type ExpenseInput, type PaymentInput } from "../domain/forms";
+import { canChangeRecord, LOCKED_RECORD } from "../domain/roles";
 import { nextDue, type RecurrenceUnit } from "../domain/recurring";
 import { audit } from "./admin";
 import type { Viewer } from "./session";
@@ -122,6 +123,7 @@ export async function addAttachments(db: D1Database, bucket: R2Bucket, by: Viewe
 export async function voidRecord(db: D1Database, by: Viewer, table: "payments" | "expenses", id: number, reason: string): Promise<boolean> {
   const before = await db.prepare(`SELECT * FROM ${table} WHERE id = ? AND voided_at IS NULL`).bind(id).first();
   if (!before) return false;
+  if (!canChangeRecord(by, String(before.recorded_by))) throw new FormError(LOCKED_RECORD);
   const at = new Date().toISOString();
   const statements = [
     db.prepare(`UPDATE ${table} SET voided_at = ?, void_reason = ? WHERE id = ? AND voided_at IS NULL`).bind(at, reason, id),

@@ -3,7 +3,7 @@ import { benefits, vacationDays } from "../src/domain/benefits";
 import { addMonths, completedYears, lastDay, todayIn } from "../src/domain/dates";
 import { formatCents, parseCents } from "../src/domain/money";
 import { nextDue, reminderState, skipReason } from "../src/domain/recurring";
-import { canRecord, effectiveRole, type Substitute } from "../src/domain/roles";
+import { canChangeRecord, canRecord, effectiveRole, type Substitute } from "../src/domain/roles";
 
 describe("dates", () => {
   it("a month's charge is due on its last day", () => {
@@ -122,5 +122,22 @@ describe("skipReason", () => {
     expect(skipReason("  El recibo   no llegó ")).toBe("El recibo no llegó");
     expect(() => skipReason("  ")).toThrow();
     expect(() => skipReason("no")).toThrow();
+  });
+});
+
+describe("records stay as their author left them", () => {
+  const admin = { email: "nuevo@example.com", role: "administracion" as const, handoverPending: false };
+
+  it("the person who recorded it can still change it while they can record", () => {
+    expect(canChangeRecord(admin, "Nuevo@Example.com")).toBe(true);
+    expect(canChangeRecord({ ...admin, handoverPending: true }, "nuevo@example.com")).toBe(false);
+  });
+
+  it("nobody else can: not the next admin, not a substitute; only a Superadmin", () => {
+    expect(canChangeRecord(admin, "anterior@example.com")).toBe(false);
+    expect(canChangeRecord(admin, "import")).toBe(false);
+    expect(canChangeRecord({ ...admin, role: "vecino" }, "nuevo@example.com")).toBe(false);
+    expect(canChangeRecord({ ...admin, role: "superadmin" }, "anterior@example.com")).toBe(true);
+    expect(canChangeRecord({ ...admin, role: "superadmin" }, "import")).toBe(true);
   });
 });

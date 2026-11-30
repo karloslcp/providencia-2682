@@ -8,7 +8,7 @@ import type { Cents } from "../domain/money";
  */
 export interface PrivateExtras {
   tenantNames: Map<number, string>;
-  expenses: Map<number, { payeeId: number; payeeName: string; internalNote: string | null; method: string | null; recordedBy: string }>;
+  expenses: Map<number, { payeeId: number; payeeName: string; internalNote: string | null; method: string | null; recordedBy: string; recordedByEmail: string }>;
   attachments: Map<number, { id: number; originalName: string | null; mime: string; sizeBytes: number }[]>;
   payments: Map<number, { method: string; reference: string | null; note: string | null; recordedBy: string }>;
 }
@@ -17,7 +17,7 @@ export async function loadPrivateExtras(db: D1Database): Promise<PrivateExtras> 
   const [apts, expenses, attachments, payments] = await db.batch([
     db.prepare("SELECT id, tenant_name FROM apartments WHERE tenant_name IS NOT NULL AND tenant_name <> ''"),
     db.prepare(
-      `SELECT e.id, e.payee_id, p.name AS payee_name, e.internal_note, e.method, COALESCE(u.name, e.recorded_by) AS recorded_by
+      `SELECT e.id, e.payee_id, p.name AS payee_name, e.internal_note, e.method, COALESCE(u.name, e.recorded_by) AS recorded_by, e.recorded_by AS recorded_by_email
          FROM expenses e JOIN payees p ON p.id = e.payee_id LEFT JOIN users u ON u.email = e.recorded_by`,
     ),
     db.prepare("SELECT id, expense_id, original_name, mime, size_bytes FROM attachments WHERE expense_id IS NOT NULL ORDER BY id"),
@@ -41,7 +41,7 @@ export async function loadPrivateExtras(db: D1Database): Promise<PrivateExtras> 
     expenses: new Map(
       rows(expenses).map((r) => [
         Number(r.id),
-        { payeeId: Number(r.payee_id), payeeName: String(r.payee_name), internalNote: str(r.internal_note), method: str(r.method), recordedBy: String(r.recorded_by) },
+        { payeeId: Number(r.payee_id), payeeName: String(r.payee_name), internalNote: str(r.internal_note), method: str(r.method), recordedBy: String(r.recorded_by), recordedByEmail: String(r.recorded_by_email) },
       ]),
     ),
     attachments: byExpense,

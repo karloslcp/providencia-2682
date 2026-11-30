@@ -172,6 +172,8 @@ a.btn.primary-btn{background:var(--brand);color:#fff;border-color:var(--brand);f
 li:has(a.row-link){position:relative;cursor:pointer}
 a.row-link::after{content:"";position:absolute;inset:0;border-radius:inherit}
 li:has(a.row-link):active{background:var(--ground)}
+.notice.locked{display:flex;gap:10px;align-items:flex-start;background:var(--ground);color:var(--ink);border:1px solid var(--line)}
+.notice.locked svg{flex:none;margin-top:3px;color:var(--muted)}
 [hidden]{display:none!important}
 li.is-voided{opacity:.8}
 li.is-voided a,li.is-voided span[style*="font-weight:600"],li.is-voided .meta{text-decoration:line-through}
