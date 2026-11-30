@@ -158,7 +158,7 @@ export const PayeePage: FC<{ data: PublicData; viewer: Viewer; profile: PayeePro
               {jobs.map((j) => (
                 <li class={j.voided ? "expense is-voided" : "expense"}>
                   <div class="row">
-                    <a href={`/app/gastos/${j.id}`} style="font-weight:600">
+                    <a class="row-link" href={`/app/gastos/${j.id}`} style="font-weight:600">
                       {j.description}
                     </a>
                     <b class="num" style="white-space:nowrap">

@@ -152,7 +152,7 @@ export const InicioPage: FC<{
               {recent.map((x) => (
                 <li class="expense">
                   <div class="row">
-                    <a href={x.kind === "gasto" ? `/app/gastos/${x.id}` : `/app/pagos/${x.id}`} style="font-weight:600">
+                    <a class="row-link" href={x.kind === "gasto" ? `/app/gastos/${x.id}` : `/app/pagos/${x.id}`} style="font-weight:600">
                       {x.kind === "pago" ? `Pago · ${x.title}` : x.title}
                     </a>
                     <b class="num">{formatCents(x.amountCents)}</b>

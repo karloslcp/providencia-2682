@@ -48,7 +48,10 @@ export const PosterPage: FC<{ buildingName: string; host: string }> = ({ buildin
         <p class="step">Apunta la cámara de tu celular al código</p>
         <p class="or">o escribe en el navegador:</p>
         <p class="url">{host}</p>
-        <p class="note">Puedes ver qué departamentos están al corriente y en qué se gasta el dinero. No necesitas cuenta ni contraseña.</p>
+        <p class="note">
+          Aquí puedes ver qué departamentos están al corriente y en qué se gasta el dinero. Para ver los comprobantes y todos los detalles,
+          pide tu acceso a la administración.
+        </p>
       </main>
     </body>
   </html>
