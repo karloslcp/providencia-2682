@@ -5,7 +5,7 @@ import type { Period } from "../domain/dates";
 import { monthLower, monthTitle, dayShortYear } from "./format";
 import type { Viewer } from "../db/session";
 
-export type Tab = "resumen" | "deptos" | "gastos" | "personal" | "usuarios" | "inicio" | "entrega";
+export type Tab = "resumen" | "deptos" | "gastos" | "personal" | "usuarios" | "inicio" | "traspaso";
 
 const ROLE_NAMES = { publico: "Público", vecino: "Vecino", administracion: "Administración", superadmin: "Superadmin" } as const;
 
@@ -30,6 +30,19 @@ const icon = {
       <path d="M5.5 7V5a2.5 2.5 0 015 0v2" />
     </>
   ),
+  camera: (
+    <>
+      <path d="M1.5 5.5a1 1 0 011-1h2l1.2-2h4.6l1.2 2h2a1 1 0 011 1v7a1 1 0 01-1 1h-11a1 1 0 01-1-1z" />
+      <circle cx="8" cy="8.8" r="2.6" />
+    </>
+  ),
+  file: (
+    <>
+      <path d="M4 1.5h5l3.5 3.5v9.5H4z" />
+      <path d="M9 1.5V5h3.5" />
+    </>
+  ),
+  chevron: <path d="M6 3.5L10.5 8 6 12.5" />,
 };
 
 export const Icon: FC<{ name: keyof typeof icon; size?: number }> = ({ name, size = 16 }) => (
@@ -81,8 +94,8 @@ export const Layout: FC<{
                   </a>
                 )}
                 {(viewer.holdsTerm || viewer.role === "superadmin" || viewer.handoverToConfirm) && (
-                  <a href="/app/entrega" aria-current={tab === "entrega" ? "page" : undefined} class={viewer.handoverToConfirm ? "attention" : undefined}>
-                    Entrega
+                  <a href="/app/traspaso" aria-current={tab === "traspaso" ? "page" : undefined} class={viewer.handoverToConfirm ? "attention" : undefined}>
+                    Traspaso
                   </a>
                 )}
                 <a href="/app/personal" aria-current={tab === "personal" ? "page" : undefined}>

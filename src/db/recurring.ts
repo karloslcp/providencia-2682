@@ -16,10 +16,7 @@ export interface RecurringState {
 export async function loadRecurring(db: D1Database): Promise<RecurringState> {
   const [bills, salaries] = await db.batch([
     db.prepare(
-      `SELECT r.*, p.name AS payee_name, p.public_label,
-              (SELECT e.method FROM expenses e
-                WHERE e.recurring_expense_id = r.id AND e.voided_at IS NULL AND e.method IS NOT NULL
-                ORDER BY e.due_on DESC LIMIT 1) AS last_method
+      `SELECT r.*, p.name AS payee_name, p.public_label
          FROM recurring_expenses r JOIN payees p ON p.id = r.payee_id
         ORDER BY r.active DESC, r.next_due_on`,
     ),
@@ -48,7 +45,6 @@ export async function loadRecurring(db: D1Database): Promise<RecurringState> {
       nextDueOn: String(r.next_due_on),
       remindDaysBefore: Number(r.remind_days_before),
       active: Number(r.active) === 1,
-      lastMethod: r.last_method === "cash" || r.last_method === "transfer" ? r.last_method : null,
     })),
   };
 }
@@ -70,10 +66,10 @@ export async function payOccurrence(db: D1Database, by: Viewer, bill: RecurringB
     const [inserted] = await db.batch([
       db
         .prepare(
-          `INSERT INTO expenses (spent_on, category_id, payee_id, employee_id, recurring_expense_id, due_on, amount_cents, method, public_description, recorded_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+          `INSERT INTO expenses (spent_on, category_id, payee_id, employee_id, recurring_expense_id, due_on, amount_cents, public_description, recorded_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         )
-        .bind(o.spentOn, bill.categoryId, bill.payeeId, bill.employeeId, bill.id, o.dueOn, o.amountCents, o.method, bill.publicDescription, by.email),
+        .bind(o.spentOn, bill.categoryId, bill.payeeId, bill.employeeId, bill.id, o.dueOn, o.amountCents, bill.publicDescription, by.email),
       db.prepare("UPDATE recurring_expenses SET next_due_on = ? WHERE id = ? AND next_due_on = ?").bind(next, bill.id, o.dueOn),
       audit(db, by.email, "pay", "recurring_expenses", String(bill.id), { nextDueOn: o.dueOn }, { ...o, nextDueOn: next }),
     ]);
@@ -86,7 +82,7 @@ export async function payOccurrence(db: D1Database, by: Viewer, bill: RecurringB
   }
 }
 
-/** "No aplica": nothing is paid this time; the reason is public. */
+/** "Omitir este pago": nothing is paid this time; the reason is public. */
 export async function skipOccurrence(db: D1Database, by: Viewer, bill: RecurringBill, dueOn: IsoDate, reason: string): Promise<void> {
   const next = nextDue(dueOn, bill);
   try {
@@ -98,7 +94,7 @@ export async function skipOccurrence(db: D1Database, by: Viewer, bill: Recurring
       audit(db, by.email, "skip", "recurring_expenses", String(bill.id), { nextDueOn: dueOn }, { dueOn, reason, nextDueOn: next }),
     ]);
   } catch (e) {
-    if (isUniqueViolation(e)) throw new FormError("Ese pago ya se había marcado como “No aplica”.");
+    if (isUniqueViolation(e)) throw new FormError("Ese pago ya se había omitido.");
     throw e;
   }
 }

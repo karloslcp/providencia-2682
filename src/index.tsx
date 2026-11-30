@@ -47,7 +47,7 @@ import { GastoPage, InicioPage, PagoDetailPage, PagoPage, PaymentPreviewFragment
 import { CuotasConfirmPage, CuotasPage } from "./views/fees";
 import { PosterPage } from "./views/poster";
 import { QR_SVG } from "./views/qr";
-import { EntregaPage, SuplentesPage } from "./views/handover";
+import { SuplentesPage, TraspasoPage } from "./views/handover";
 import { RecurrenteFormPage, RecurrentesPage } from "./views/recurring";
 import { DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
 import { apartmentRows, deptoModel, gastosModel, pickPeriod, previewPayment, resumenModel } from "./views/model";
@@ -336,7 +336,8 @@ app.get("/app/pagos/:id{[0-9]+}", async (c) => {
   const [data, row] = await Promise.all([
     loadPublicData(c.env.DB),
     c.env.DB.prepare(
-      `SELECT p.*, a.label, a.number FROM payments p JOIN apartments a ON a.id = p.apartment_id WHERE p.id = ?`,
+      `SELECT p.*, a.label, a.number, u.name AS recorder_name FROM payments p JOIN apartments a ON a.id = p.apartment_id
+        LEFT JOIN users u ON u.email = p.recorded_by WHERE p.id = ?`,
     )
       .bind(Number(c.req.param("id")))
       .first<Record<string, unknown>>(),
@@ -351,7 +352,7 @@ app.get("/app/pagos/:id{[0-9]+}", async (c) => {
     method: String(row.method),
     reference: row.reference === null ? null : String(row.reference),
     note: row.note === null ? null : String(row.note),
-    recordedBy: String(row.recorded_by),
+    recordedBy: String(row.recorder_name ?? row.recorded_by),
     createdAt: String(row.created_at),
     voidedAt: row.voided_at === null ? null : String(row.voided_at),
     voidReason: row.void_reason === null ? null : String(row.void_reason),
@@ -471,7 +472,7 @@ app.post("/app/recurrentes/:id{[0-9]+}/pagar", recorder, async (c) => {
   return backToInicio(c, "ok", `Registrado: ${bill.title}.`);
 });
 
-app.post("/app/recurrentes/:id{[0-9]+}/no-aplica", recorder, async (c) => {
+app.post("/app/recurrentes/:id{[0-9]+}/omitir", recorder, async (c) => {
   const { form } = await formOf(c);
   const recurring = await loadRecurring(c.env.DB);
   const bill = recurring.bills.find((b) => b.id === Number(c.req.param("id")) && b.active);
@@ -489,7 +490,7 @@ app.post("/app/recurrentes/:id{[0-9]+}/no-aplica", recorder, async (c) => {
     if (!(e instanceof FormError)) throw e;
     return backToInicio(c, "error", e.message);
   }
-  return backToInicio(c, "ok", `“No aplica” registrado: ${bill.title}.`);
+  return backToInicio(c, "ok", `Pago omitido: ${bill.title}.`);
 });
 
 app.get("/app/recurrentes", notVecino, async (c) => {
@@ -615,13 +616,13 @@ const expectedFunds = (data: PublicData, t: IsoDate) =>
   monthlyReport({ openingBalanceCents: data.openingBalanceCents, charges: data.charges, payments: data.payments, expenses: data.expenses }, t.slice(0, 7), t)
     .fondosDisponiblesCents;
 
-const entregaPage = async (c: Context<AppEnv>, values: Record<string, string> = {}, error?: string) => {
+const traspasoPage = async (c: Context<AppEnv>, values: Record<string, string> = {}, error?: string) => {
   const v = c.get("viewer");
   const [data, state] = await Promise.all([loadPublicData(c.env.DB), loadHandoverState(c.env.DB)]);
   const involved = actsForOutgoing(v) || (state.pending !== null && state.pending.toEmail === v.email.toLowerCase());
   if (!involved) return c.redirect("/app/", 303);
   return c.html(
-    <EntregaPage
+    <TraspasoPage
       data={data}
       viewer={v}
       state={state}
@@ -634,12 +635,14 @@ const entregaPage = async (c: Context<AppEnv>, values: Record<string, string> = 
     error ? 400 : 200,
   );
 };
-const backToEntrega = (c: Context<AppEnv>, key: "ok" | "error", message: string) =>
-  c.redirect(`/app/entrega?${key}=${encodeURIComponent(message)}`, 303);
+const backToTraspaso = (c: Context<AppEnv>, key: "ok" | "error", message: string) =>
+  c.redirect(`/app/traspaso?${key}=${encodeURIComponent(message)}`, 303);
 
-app.get("/app/entrega", (c) => entregaPage(c));
+app.get("/app/traspaso", (c) => traspasoPage(c));
+// The handover used to be called "Entrega".
+app.get("/app/entrega", (c) => c.redirect("/app/traspaso", 301));
 
-app.post("/app/entrega", async (c) => {
+app.post("/app/traspaso", async (c) => {
   const v = c.get("viewer");
   const { form } = await formOf(c);
   const [data, state] = await Promise.all([loadPublicData(c.env.DB), loadHandoverState(c.env.DB)]);
@@ -647,13 +650,13 @@ app.post("/app/entrega", async (c) => {
   try {
     const input = validateHandoverDraft(form, { candidates: state.candidates.map((x) => x.email) });
     await saveHandoverDraft(c.env.DB, v, state, input, expected);
-    if (form.accion !== "enviar") return backToEntrega(c, "ok", "Borrador guardado.");
+    if (form.accion !== "enviar") return backToTraspaso(c, "ok", "Borrador guardado.");
     const { pending } = await loadHandoverState(c.env.DB);
     await sendHandover(c.env.DB, v, pending!, expected);
-    return backToEntrega(c, "ok", `Listo: ahora ${pending!.toName} debe confirmar que recibió.`);
+    return backToTraspaso(c, "ok", `Listo: ahora ${pending!.toName} debe confirmar que recibió.`);
   } catch (e) {
     if (!(e instanceof FormError)) throw e;
-    return entregaPage(c, form, e.message);
+    return traspasoPage(c, form, e.message);
   }
 });
 
@@ -663,34 +666,34 @@ const onPending =
   async (c: Context<AppEnv>) => {
     const { form } = await formOf(c);
     const { pending } = await loadHandoverState(c.env.DB);
-    if (!pending || String(pending.id) !== form.id) return backToEntrega(c, "error", "Esa entrega ya cambió. Revísala de nuevo.");
+    if (!pending || String(pending.id) !== form.id) return backToTraspaso(c, "error", "Ese traspaso ya cambió. Revísalo de nuevo.");
     try {
-      return backToEntrega(c, "ok", await run(c.get("viewer"), pending, form, c.env.DB));
+      return backToTraspaso(c, "ok", await run(c.get("viewer"), pending, form, c.env.DB));
     } catch (e) {
       if (!(e instanceof FormError)) throw e;
-      return backToEntrega(c, "error", e.message);
+      return backToTraspaso(c, "error", e.message);
     }
   };
 
 app.post(
-  "/app/entrega/confirmar",
+  "/app/traspaso/confirmar",
   onPending(async (v, h, _form, db) => {
     await confirmHandover(db, v, h);
-    return "Entrega confirmada: desde ahora administras el edificio.";
+    return "Traspaso confirmado: desde ahora administras el edificio.";
   }),
 );
 app.post(
-  "/app/entrega/rechazar",
+  "/app/traspaso/rechazar",
   onPending(async (v, h, form, db) => {
     await rejectHandover(db, v, h, reasonText(form.motivo, "qué no coincide"));
-    return `Se regresó la entrega a ${h.fromName}.`;
+    return `Se regresó el traspaso a ${h.fromName}.`;
   }),
 );
 app.post(
-  "/app/entrega/cancelar",
+  "/app/traspaso/cancelar",
   onPending(async (v, h, form, db) => {
     await cancelHandover(db, v, h, reasonText(form.motivo, "el motivo"));
-    return "Entrega cancelada. El registro de pagos y gastos sigue normal.";
+    return "Traspaso cancelado. El registro de pagos y gastos sigue normal.";
   }),
 );
 
@@ -789,14 +792,6 @@ const action = (run: (c: Context<AppEnv>, form: Record<string, string>) => Promi
   }
 };
 
-const money = (v: string | undefined) => {
-  if (!v || !v.trim()) return 0;
-  try {
-    return parseCents(v);
-  } catch {
-    throw new AdminError(`“${v}” no es un monto válido.`);
-  }
-};
 
 app.post(
   "/app/usuarios/nuevo",
@@ -841,12 +836,9 @@ app.post(
   "/app/usuarios/primer-turno",
   action(async (c, f) => {
     const startedAt = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(f.startedAt ?? "") ? f.startedAt! : new Date().toISOString();
-    await createFirstTerm(c.env.DB, c.get("viewer"), {
-      userEmail: f.user ?? "",
-      cashCents: money(f.cash),
-      transferCents: money(f.transfer),
-      startedAt,
-    });
+    const t = today(c.env);
+    const funds = expectedFunds(await loadPublicData(c.env.DB), t);
+    await createFirstTerm(c.env.DB, c.get("viewer"), { userEmail: f.user ?? "", receivedCents: funds, startedAt });
     return "Turno registrado.";
   }),
 );

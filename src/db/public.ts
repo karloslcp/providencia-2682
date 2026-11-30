@@ -45,7 +45,7 @@ export interface PublicExpense {
   categoryId: number;
   category: string;
   amountCents: Cents;
-  /** "Personal de limpieza – Salario semanal": public label and public description. */
+  /** "Personal de limpieza – Pago semanal": public label and public description. */
   title: string;
   hasReceipt: boolean;
 }

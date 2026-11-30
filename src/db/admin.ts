@@ -131,7 +131,7 @@ export async function updateUser(
     throw new AdminError("Debe quedar al menos un Superadmin activo.");
   }
   if (!after.active && state.openTerm?.userEmail === after.email) {
-    throw new AdminError("No puedes desactivar a quien administra el edificio. Primero haz la entrega.");
+    throw new AdminError("No puedes desactivar a quien administra el edificio. Primero haz el traspaso.");
   }
   await db.batch([
     db
@@ -174,20 +174,21 @@ export async function setTermEndMonth(db: D1Database, by: Viewer, input: string)
 export async function createFirstTerm(
   db: D1Database,
   by: Viewer,
-  form: { userEmail: string; cashCents: number; transferCents: number; startedAt: string },
+  form: { userEmail: string; receivedCents: number; startedAt: string },
 ) {
   const state = await loadAdminState(db);
-  if (state.termsCount > 0) throw new AdminError("Ya hay turnos registrados: el siguiente empieza con una entrega.");
+  if (state.termsCount > 0) throw new AdminError("Ya hay turnos registrados: el siguiente empieza con un traspaso.");
   const user = state.users.find((u) => u.email === form.userEmail.toLowerCase() && u.active);
   if (!user) throw new AdminError("Elige a un usuario activo.");
   if (user.apartmentId === null) throw new AdminError("Esa persona no tiene departamento asignado.");
-  if (![form.cashCents, form.transferCents].every((c) => Number.isInteger(c) && c >= 0)) throw new AdminError("Los montos deben ser cero o más.");
   const term = {
     apartmentId: user.apartmentId,
     userEmail: user.email,
     startedAt: form.startedAt,
-    receivedCashCents: form.cashCents,
-    receivedTransferCents: form.transferCents,
+    // The term starts with the funds the records show (stored as "cash";
+    // the cash/bank split was dropped).
+    receivedCashCents: form.receivedCents,
+    receivedTransferCents: 0,
   };
   await db.batch([
     db

@@ -116,7 +116,44 @@ button.secondary{min-height:48px;border:1px solid var(--line-strong);border-radi
 details.card summary{cursor:pointer;font-weight:700;min-height:32px}
 label.choice{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 10px;font-size:.92rem;white-space:nowrap;border:1px solid var(--line-strong);border-radius:12px;background:#fff;font-weight:600}
 label.choice:has(input:checked){border:2px solid var(--brand);background:var(--brand-tint)}
-label.choice.wrap{white-space:normal;min-height:56px;padding:8px 12px;width:100%;box-sizing:border-box}
+label.choice.wrap{white-space:normal;min-height:56px;padding:8px 12px;width:100%;box-sizing:border-box;line-height:1.2}
+label.choice input{flex:none;width:20px;height:20px;margin:0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0;margin:-1px}
+label.pick{gap:8px;cursor:pointer;position:relative;white-space:nowrap;padding:0 10px;background:var(--brand);color:#fff;border-color:var(--brand);font-weight:700}
+label.pick.secondary{background:#fff;color:var(--ink);border-color:var(--line-strong);font-weight:600}
+label.pick:focus-within{outline:3px solid var(--brand-tint);outline-offset:2px}
+.receipt-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.receipt-list:empty{display:none}
+.receipt-list li{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.receipt-list img,.receipt-list .doc{width:100%;height:96px;object-fit:cover;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--muted);background:var(--ground)}
+.receipt-list .name{font-size:.75rem;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.receipt-list button{position:absolute;top:4px;right:4px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+details.bill{padding:0}
+details.bill>summary,article.bill{list-style:none;cursor:pointer;padding:16px}
+article.bill{cursor:default}
+details.bill>summary::-webkit-details-marker{display:none}
+.bill-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.bill-head .status{display:inline-block;margin-top:8px}
+.bill-amount{display:flex;flex-direction:column;align-items:flex-end;gap:10px;white-space:nowrap}
+.bill-open{display:flex;color:var(--muted);transition:transform .15s}
+details.bill[open] .bill-open{transform:rotate(90deg)}
+details.bill[open]{border-color:var(--brand)}
+.bill-body{padding:0 16px 16px;border-top:1px solid var(--line-soft);padding-top:16px}
+details.omit>summary.button-like{list-style:none;display:flex;justify-content:center;align-items:center;min-height:48px;border:1px solid var(--line-strong);border-radius:12px;background:#fff;font-weight:600;cursor:pointer;padding:0 16px}
+details.omit>summary::-webkit-details-marker{display:none}
+details.omit[open]>summary.button-like{background:var(--ground);color:var(--muted)}
+fieldset.step{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+fieldset.step>legend{font-weight:700;font-size:1.05rem;margin-bottom:10px;padding:0}
+fieldset.step[disabled] .payee-list{opacity:.45}
+.link-button{background:none;border:0;color:var(--brand);font:inherit;font-weight:600;text-decoration:underline;padding:8px 0;cursor:pointer;align-self:flex-start;min-height:44px}
+details.new-payee>summary.button-like{list-style:none;display:flex;gap:8px;justify-content:center;align-items:center;min-height:48px;border:1px dashed var(--brand);border-radius:12px;background:#fff;color:var(--brand);font-weight:700;cursor:pointer;padding:0 16px}
+details.new-payee>summary::-webkit-details-marker,details.note>summary::-webkit-details-marker{display:none}
+details.new-payee[open]>summary.button-like{border-style:solid;border-color:var(--line-strong);color:var(--ink);font-weight:600}
+details.new-payee>summary .when-closed{display:inline-flex;gap:8px;align-items:center}
+details.new-payee>summary .when-open,details.new-payee[open]>summary .when-closed{display:none}
+details.new-payee[open]>summary .when-open{display:inline}
+details.note>summary{list-style:none;cursor:pointer;color:var(--brand);font-weight:600;padding:8px 0}
+.preview{margin:0;padding:12px 14px;border:1px dashed var(--line-strong);border-radius:12px;display:flex;flex-direction:column;gap:4px}
 [hidden]{display:none!important}
 li.is-voided{opacity:.8}
 li.is-voided a,li.is-voided span[style*="font-weight:600"],li.is-voided .meta{text-decoration:line-through}
@@ -125,6 +162,7 @@ li.is-voided a,li.is-voided span[style*="font-weight:600"],li.is-voided .meta{te
 .bill label.choice{font-size:.85rem;padding:0 8px;gap:6px;min-height:48px}
 .block{display:block;font-weight:400}
 .bill.overdue{border:2px solid var(--warn)}
+details.bill.overdue[open]{border-color:var(--warn)}
 details>summary{cursor:pointer;padding:6px 0}
 a.big-btn{min-height:64px;background:var(--brand);color:#fff;font-size:1rem;border:0;white-space:nowrap;padding:0 10px}
 a.big-btn:hover{color:#fff;background:var(--brand-dark)}

@@ -47,7 +47,6 @@ describe("paying an occurrence", () => {
       dueOn: "2026-11-27",
       spentOn: "2026-11-29",
       amountCents: 175000,
-      method: "cash",
     });
     expect(validateOccurrence({ vence: "2026-11-27", metodo: "transfer", monto: "1,800", fecha: "2026-11-28" }, ctx).amountCents).toBe(180000);
   });

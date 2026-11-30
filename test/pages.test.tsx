@@ -30,7 +30,7 @@ function fixture(): PublicData {
     ],
     expenses: [
       { id: 20, spentOn: "2026-10-10", categoryId: 3, category: "Agua", amountCents: 50_000, title: "SIAPA – Agua", hasReceipt: true },
-      { id: 21, spentOn: "2026-11-05", categoryId: 1, category: "Limpieza", amountCents: 120_000, title: "Personal de limpieza – Salario semanal", hasReceipt: false },
+      { id: 21, spentOn: "2026-11-05", categoryId: 1, category: "Limpieza", amountCents: 120_000, title: "Personal de limpieza – Pago semanal", hasReceipt: false },
     ],
     categories: [
       { id: 1, name: "Limpieza" },
@@ -160,7 +160,7 @@ describe("corrections stay visible", () => {
   it("explains each change in the month it was made, newest first", () => {
     const m = resumenModel(withCorrections(), "2026-11", TODAY);
     expect(m.changes.map((c) => c.text)).toEqual([
-      "Depto 2 entregó la administración a Depto 1 con $5,000.00.",
+      "Depto 2 traspasó la administración a Depto 1 con $5,000.00.",
       "La cuota general cambia a $1,100.00 desde enero 2027.",
       "Se anuló el gasto “SIAPA – Agua” por $99.00 del 6 de noviembre de 2026.",
       "Se anuló un pago de Depto 1 por $790.00 del 21 de octubre de 2026. Esto cambió las cifras de octubre 2026.",

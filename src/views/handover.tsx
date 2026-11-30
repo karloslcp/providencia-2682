@@ -44,20 +44,8 @@ export const HandoverSummary: FC<{ h: HandoverRow }> = ({ h }) => (
       </li>
       <li class="expense">
         <div class="row">
-          <span>En efectivo</span>
-          <span class="num">{formatCents(h.cashCents)}</span>
-        </div>
-      </li>
-      <li class="expense">
-        <div class="row">
-          <span>Por transferencia</span>
-          <span class="num">{formatCents(h.transferCents)}</span>
-        </div>
-      </li>
-      <li class="expense">
-        <div class="row">
-          <b>Total entregado</b>
-          <b class="num">{formatCents(h.cashCents + h.transferCents)}</b>
+          <b>Monto entregado</b>
+          <b class="num">{formatCents(h.amountCents)}</b>
         </div>
         <div class="small">
           <DifferenceLine diff={differenceCents(h)} />
@@ -77,7 +65,7 @@ export const HandoverSummary: FC<{ h: HandoverRow }> = ({ h }) => (
   </div>
 );
 
-export const EntregaPage: FC<{
+export const TraspasoPage: FC<{
   data: PublicData;
   viewer: Viewer;
   state: HandoverState;
@@ -89,21 +77,18 @@ export const EntregaPage: FC<{
 }> = ({ data, viewer, state, expectedFundsCents, actsForOutgoing, values, ok, error }) => {
   const h = state.pending;
   const incoming = !!h && same(h.toEmail, viewer.email);
-  const c = state.custody;
-  // Suggest the estimate only when it adds up; otherwise let the admin count.
-  const suggest = !h && c && c.unknownCents === 0 && c.cashCents >= 0 && c.transferCents >= 0 && c.cashCents + c.transferCents === expectedFundsCents;
   const v = {
     recibe: values.recibe ?? h?.toEmail ?? "",
-    efectivo: values.efectivo ?? (h ? cents(h.cashCents) : suggest ? cents(c!.cashCents) : ""),
-    transferencia: values.transferencia ?? (h ? cents(h.transferCents) : suggest ? cents(c!.transferCents) : ""),
+    // Most of the time it matches the records, so start from there.
+    monto: values.monto ?? cents(h ? h.amountCents : expectedFundsCents),
     diferencia: values.diferencia ?? h?.differenceNote ?? "",
     otros: values.otros ?? h?.itemsNote ?? "",
   };
 
   return (
-    <Layout title="Entrega de la administración" tab="entrega" buildingName={data.buildingName} term={data.term} viewer={viewer}>
+    <Layout title="Traspaso de la administración" tab="traspaso" buildingName={data.buildingName} term={data.term} viewer={viewer}>
       <main>
-        <h2 style="font-size:1.6rem">Entrega de la administración</h2>
+        <h2 style="font-size:1.6rem">Traspaso de la administración</h2>
         <Flash ok={ok} error={error} />
         <p class="muted" style="margin:0">
           Al terminar el turno, quien administra entrega los fondos y quien sigue confirma que los recibió. En ese momento cambia la
@@ -119,30 +104,29 @@ export const EntregaPage: FC<{
           <section class="card stack">
             <h2>{incoming ? "Confirma lo que recibiste" : `Esperando a ${h.toName}`}</h2>
             <p class="small muted" style="margin:0">
-              Enviada el {dayLong(h.sentAt!.slice(0, 10))}. Mientras tanto, el registro de pagos y gastos está en pausa.
+              Enviado el {dayLong(h.sentAt!.slice(0, 10))}. Mientras tanto, el registro de pagos y gastos está en pausa.
             </p>
             <HandoverSummary h={h} />
             {incoming ? (
               <>
-                <form method="post" action="/app/entrega/confirmar">
+                <form method="post" action="/app/traspaso/confirmar">
                   <input type="hidden" name="id" value={String(h.id)} />
                   <button class="primary" type="submit" style="width:100%">
                     Confirmo que recibí esto
                   </button>
                 </form>
                 <p class="small muted" style="margin:0">
-                  Al confirmar, empiezas tu turno como administración con {formatCents(h.cashCents)} en efectivo y{" "}
-                  {formatCents(h.transferCents)} por transferencia.
+                  Al confirmar, empiezas tu turno como administración con {formatCents(h.amountCents)}.
                 </p>
                 <details>
                   <summary class="small" style="color:var(--warn)">
                     No estoy de acuerdo
                   </summary>
-                  <form method="post" action="/app/entrega/rechazar" class="stack" style="margin-top:10px">
+                  <form method="post" action="/app/traspaso/rechazar" class="stack" style="margin-top:10px">
                     <input type="hidden" name="id" value={String(h.id)} />
                     <label class="field">
                       ¿Qué no coincide?
-                      <input name="motivo" required minlength={5} maxlength={280} placeholder="Recibí $500 menos en efectivo…" />
+                      <input name="motivo" required minlength={5} maxlength={280} placeholder="Recibí $500 menos…" />
                     </label>
                     <button class="secondary" type="submit">
                       Regresar a {h.fromName}
@@ -158,27 +142,20 @@ export const EntregaPage: FC<{
           <>
             {state.lastRejection && h && (
               <p class="notice err" role="alert">
-                {h.toName} regresó la entrega: “{state.lastRejection.reason}”. Corrige y vuelve a enviarla.
+                {h.toName} regresó el traspaso: “{state.lastRejection.reason}”. Corrige y vuelve a enviarlo.
               </p>
             )}
             <section class="card stack">
               <h2>Fondos a entregar</h2>
               <div class="row">
                 <span>Según los registros, hoy</span>
-                <b class="num" id="entrega-esperado" data-cents={String(expectedFundsCents)}>
+                <b class="num" id="traspaso-esperado" data-cents={String(expectedFundsCents)}>
                   {formatCents(expectedFundsCents)}
                 </b>
               </div>
-              {c && (
-                <p class="small muted" style="margin:0">
-                  Estimado desde el inicio del turno: {formatCents(c.cashCents)} en efectivo y {formatCents(c.transferCents)} en cuenta
-                  {c.unknownCents !== 0 && `, más ${formatCents(-c.unknownCents)} de gastos sin indicar cómo se pagaron`}. Es solo una guía:
-                  escribe lo que de verdad entregas.
-                </p>
-              )}
             </section>
-            <form method="post" action="/app/entrega" class="card stack" id="entrega">
-              <h2>{h ? "Borrador de la entrega" : "Preparar la entrega"}</h2>
+            <form method="post" action="/app/traspaso" class="card stack" id="traspaso">
+              <h2>{h ? "Borrador del traspaso" : "Preparar el traspaso"}</h2>
               <label class="field">
                 ¿Quién recibe?
                 <select name="recibe" required>
@@ -190,17 +167,11 @@ export const EntregaPage: FC<{
                   ))}
                 </select>
               </label>
-              <div class="grid2">
-                <label class="field">
-                  En efectivo
-                  <input name="efectivo" inputmode="decimal" placeholder="0.00" value={v.efectivo} autocomplete="off" />
-                </label>
-                <label class="field">
-                  Transferencia
-                  <input name="transferencia" inputmode="decimal" placeholder="0.00" value={v.transferencia} autocomplete="off" />
-                </label>
-              </div>
-              <p class="small" style="margin:0" id="entrega-dif" aria-live="polite" />
+              <label class="field">
+                Monto que entregas
+                <input name="monto" inputmode="decimal" required placeholder="0.00" value={v.monto} autocomplete="off" />
+              </label>
+              <p class="small" style="margin:0" id="traspaso-dif" aria-live="polite" />
               <label class="field">
                 Si no coincide, ¿por qué? <span class="small muted" style="font-weight:400">(obligatorio si hay diferencia)</span>
                 <input name="diferencia" maxlength={500} value={v.diferencia} placeholder="Un recibo de CFE quedó sin registrar…" />
@@ -215,7 +186,7 @@ export const EntregaPage: FC<{
                 Ya entregué: pedir confirmación
               </button>
               <p class="small muted" style="margin:0">
-                Al pedir confirmación se pausa el registro de pagos y gastos hasta que quien recibe confirme o la regrese.
+                Al pedir confirmación se pausa el registro de pagos y gastos hasta que quien recibe confirme o lo regrese.
               </p>
               <button class="secondary" type="submit" name="accion" value="guardar">
                 Guardar borrador
@@ -227,19 +198,19 @@ export const EntregaPage: FC<{
         ) : (
           h && (
             <p class="notice" style="background:var(--info-bg);color:var(--info)">
-              {h.fromName} está preparando la entrega para ti. Cuando la envíe, aquí podrás confirmarla.
+              {h.fromName} está preparando el traspaso para ti. Cuando lo envíe, aquí podrás confirmarlo.
             </p>
           )
         )}
 
         {state.past.length > 0 && (
           <section class="stack" aria-labelledby="anteriores">
-            <h2 id="anteriores">Entregas anteriores</h2>
+            <h2 id="anteriores">Traspasos anteriores</h2>
             {state.past.map((p) => (
               <details class="card">
                 <summary>
                   <b>{dayShortYear(p.completedAt!.slice(0, 10))}</b> · {p.fromApartmentLabel} → {p.toApartmentLabel} ·{" "}
-                  {formatCents(p.cashCents + p.transferCents)}
+                  {formatCents(p.amountCents)}
                 </summary>
                 <div style="margin-top:10px">
                   <HandoverSummary h={p} />
@@ -256,16 +227,16 @@ export const EntregaPage: FC<{
 const CancelForm: FC<{ id: number }> = ({ id }) => (
   <details>
     <summary class="small" style="color:var(--warn)">
-      Cancelar la entrega
+      Cancelar el traspaso
     </summary>
-    <form method="post" action="/app/entrega/cancelar" class="stack" style="margin-top:10px">
+    <form method="post" action="/app/traspaso/cancelar" class="stack" style="margin-top:10px">
       <input type="hidden" name="id" value={String(id)} />
       <label class="field">
         Motivo
         <input name="motivo" required minlength={5} maxlength={280} placeholder="Se eligió a otra persona…" />
       </label>
       <button class="secondary" type="submit">
-        Cancelar la entrega
+        Cancelar el traspaso
       </button>
     </form>
   </details>
@@ -288,7 +259,7 @@ export const SuplentesPage: FC<{
       <Flash ok={ok} error={error} />
       <p class="muted" style="margin:0">
         Alguien que cubre a la administración, por ejemplo en vacaciones, puede registrar pagos y gastos. La suplencia termina en la
-        fecha que indiques, cuando la quites, o con la entrega de la administración.
+        fecha que indiques, cuando la quites, o con el traspaso de la administración.
       </p>
       {substitutes.length > 0 && (
         <ul class="list">
