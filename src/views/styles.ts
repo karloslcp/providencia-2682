@@ -161,6 +161,13 @@ details.new-payee[open]>summary .when-open{display:inline}
 details.note>summary{list-style:none;cursor:pointer;color:var(--brand);font-weight:600;padding:8px 0}
 .preview{margin:0;padding:12px 14px;border:1px dashed var(--line-strong);border-radius:12px;display:flex;flex-direction:column;gap:4px}
 .plain-list{margin:0;padding:14px 16px 14px 34px;display:flex;flex-direction:column;gap:6px}
+.receipt-badge{display:inline-flex;align-items:center;gap:4px}
+.receipt-badge.open{color:var(--brand);font-weight:600}
+.masked{display:flex;align-items:center;gap:8px;color:var(--muted);letter-spacing:.08em}
+dd.masked{justify-content:flex-end;gap:6px}
+a.unlock{display:flex;align-items:center;gap:8px;margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--brand-tint);color:var(--brand);font-weight:600;text-decoration:none}
+a.btn.primary-btn{background:var(--brand);color:#fff;border-color:var(--brand);font-weight:700}
+.session-links a svg{margin-right:4px;vertical-align:-2px}
 [hidden]{display:none!important}
 li.is-voided{opacity:.8}
 li.is-voided a,li.is-voided span[style*="font-weight:600"],li.is-voided .meta{text-decoration:line-through}

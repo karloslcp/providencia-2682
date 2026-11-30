@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { PrivateExtras } from "../src/db/private";
+import type { Viewer } from "../src/db/session";
+import { formatCents } from "../src/domain/money";
 import type { PublicData } from "../src/db/public";
 import { dayShort, monthTitle, periodRange } from "../src/views/format";
 import { deptoModel, gastosModel, pickPeriod, resumenModel } from "../src/views/model";
@@ -66,6 +69,17 @@ describe("pickPeriod", () => {
   });
 });
 
+const VIEWER: Viewer = {
+  email: "vecina@example.com",
+  name: "Vecina",
+  apartmentId: 1,
+  role: "vecino",
+  holdsTerm: false,
+  handoverPending: false,
+  handoverToConfirm: false,
+};
+const PRIV: PrivateExtras = { tenantNames: new Map(), expenses: new Map(), attachments: new Map(), payments: new Map() };
+
 describe("resumen", () => {
   it("computes the month and each apartment's status", async () => {
     const m = resumenModel(fixture(), "2026-11", TODAY);
@@ -75,7 +89,11 @@ describe("resumen", () => {
     expect(m.nav).toMatchObject({ prev: "2026-10", next: null, isCurrent: true });
 
     const page = await html(<ResumenPage data={fixture()} today={TODAY} host="providencia2682.fyi" m={m} />);
-    expect(page).toContain("$840.00"); // available funds
+    expect(page).not.toContain("$840.00"); // available funds: masked in public
+    const loggedIn = await html(
+      <ResumenPage data={fixture()} today={TODAY} host="providencia2682.fyi" m={m} viewer={VIEWER} priv={PRIV} />,
+    );
+    expect(loggedIn).toContain("$840.00");
     expect(page).toContain("Pago parcial");
     expect(page).toContain("faltan $250.00");
     expect(page).not.toMatch(/undefined|NaN/);
@@ -160,12 +178,26 @@ describe("corrections stay visible", () => {
   it("explains each change in the month it was made, newest first", () => {
     const m = resumenModel(withCorrections(), "2026-11", TODAY);
     expect(m.changes.map((c) => c.text)).toEqual([
-      "Depto 2 traspasó la administración a Depto 1 con $5,000.00.",
+      "Depto 2 traspasó la administración a Depto 1.",
       "La cuota general cambia a $1,100.00 desde enero 2027.",
       "Se anuló el gasto “SIAPA – Agua” por $99.00 del 6 de noviembre de 2026.",
       "Se anuló un pago de Depto 1 por $790.00 del 21 de octubre de 2026. Esto cambió las cifras de octubre 2026.",
     ]);
+    expect(m.changes[0]!.textWithFunds).toBe("Depto 2 traspasó la administración a Depto 1 con $5,000.00.");
     expect(m.changes[0]!.detail).toBe("Faltaron $100.00 respecto a los registros.");
     expect(resumenModel(withCorrections(), "2026-10", TODAY).changes).toEqual([]);
+  });
+});
+
+describe("funds on the public summary", () => {
+  it("never sends the available funds to a logged-out visitor", async () => {
+    const d = fixture();
+    const m = resumenModel(d, "2026-11", TODAY);
+    const publicPage = await html(<ResumenPage data={d} today={TODAY} host="" m={m} />);
+    expect(publicPage).not.toContain(formatCents(m.report.fondosDisponiblesCents));
+    expect(publicPage).not.toContain(formatCents(m.report.fondosInicioCents));
+    expect(publicPage).toContain("Los fondos se ven al iniciar sesión");
+    // What came in and went out this month stays public.
+    expect(publicPage).toContain(formatCents(m.report.gastosCents));
   });
 });

@@ -5,7 +5,7 @@ import type { DirectoryEntry, PayeeProfile } from "../db/directory";
 import type { PublicData } from "../db/public";
 import type { Viewer } from "../db/session";
 import { Flash } from "./app";
-import { Icon, Layout } from "./components";
+import { Icon, Layout, ReceiptBadge } from "./components";
 import { dayShortYear } from "./format";
 
 const firstLine = (s: string | null) => s?.split("\n")[0] ?? null;
@@ -170,6 +170,7 @@ export const PayeePage: FC<{ data: PublicData; viewer: Viewer; profile: PayeePro
                       {dayShortYear(j.spentOn)} · {j.category}
                       {j.voided && " · Anulado"}
                     </span>
+                    {j.hasReceipt && <ReceiptBadge open />}
                   </div>
                 </li>
               ))}
@@ -232,6 +233,33 @@ export const PayeeFormPage: FC<{ data: PublicData; viewer: Viewer; id: number | 
           Guardar
         </button>
       </form>
+    </main>
+  </Layout>
+);
+
+/** /directorio when logged out: what's there, and how to get in. */
+export const DirectorioLockedPage: FC<{ data: PublicData; count: number }> = ({ data, count }) => (
+  <Layout title="Directorio" tab="directorio" buildingName={data.buildingName} term={data.term}>
+    <main>
+      <section class="card stack" style="text-align:center;align-items:center;padding:28px 20px">
+        <span class="menu-icon" style="width:56px;height:56px">
+          <Icon name="lock" size={28} />
+        </span>
+        <h2 style="font-size:1.5rem">Directorio</h2>
+        <p style="margin:0">
+          Los teléfonos y datos de {count > 0 ? `las ${count} personas y negocios` : "quienes"} que le han trabajado al edificio: plomería,
+          luz, agua, limpieza y más.
+        </p>
+        <p class="muted" style="margin:0">
+          Son datos personales, por eso solo se ven al iniciar sesión.
+        </p>
+        <a class="btn primary-btn" href="/app/directorio" style="width:100%">
+          Entrar para verlo
+        </a>
+        <p class="small muted" style="margin:0">
+          ¿No tienes acceso? Pídelo a la administración: solo necesitas un correo.
+        </p>
+      </section>
     </main>
   </Layout>
 );
