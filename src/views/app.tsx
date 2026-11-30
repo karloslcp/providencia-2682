@@ -6,11 +6,11 @@ import type { AdminState } from "../db/admin";
 import type { EmployeeView, PrivateExtras } from "../db/private";
 import type { PublicData, PublicExpense } from "../db/public";
 import type { Viewer } from "../db/session";
+import { ReceiptPicker } from "./receipts";
 import { Layout } from "./components";
 import { VoidForm } from "./record";
 import { dayLong, dayShortYear, MONTH_NAMES } from "./format";
 
-const METHOD = (m: string | null | undefined) => (m === "transfer" ? "Transferencia" : m === "cash" ? "Efectivo" : "Sin indicar");
 const SIZE = (b: number) => (b > 1_000_000 ? `${(b / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1000))} KB`);
 
 export const Flash: FC<{ ok?: string; error?: string }> = ({ ok, error }) =>
@@ -80,8 +80,6 @@ export const ExpensePage: FC<{ data: PublicData; priv: PrivateExtras; viewer: Vi
             <dd>{e.category}</dd>
             <dt>Pagado a</dt>
             <dd>{info?.payeeName ?? "—"}</dd>
-            <dt>Forma de pago</dt>
-            <dd>{METHOD(info?.method)}</dd>
             {info?.internalNote && (
               <>
                 <dt>Nota</dt>
@@ -118,12 +116,9 @@ export const ExpensePage: FC<{ data: PublicData; priv: PrivateExtras; viewer: Vi
           )}
           {canRecord && (
             <form method="post" action={`/app/gastos/${e.id}/comprobantes`} enctype="multipart/form-data" class="stack" id="gasto-archivos">
-              <label class="field">
-                Agregar comprobantes
-                <input name="archivos" type="file" accept="image/*,application/pdf" multiple required />
-              </label>
-              <button class="secondary" type="submit">
-                Subir
+              <ReceiptPicker title="Agregar comprobantes" required />
+              <button class="primary" type="submit">
+                Guardar comprobantes
               </button>
             </form>
           )}
@@ -146,8 +141,10 @@ export const PersonalPage: FC<{ data: PublicData; viewer: Viewer; employees: Emp
       {employees.map((emp) => {
         const current = emp.salaries.filter((s) => s.effectiveFrom <= today).at(-1);
         const b = current ? benefits(current.weeklyCents, emp.startDate, today) : null;
-        const salaries = emp.paidThisYear.filter((p) => p.description.toLowerCase().startsWith("salario"));
-        const others = emp.paidThisYear.filter((p) => !p.description.toLowerCase().startsWith("salario"));
+        // Weekly pay (named "Salario semanal" before December 2026).
+        const weekly = (d: string) => /^(pago|salario) semanal/i.test(d);
+        const salaries = emp.paidThisYear.filter((p) => weekly(p.description));
+        const others = emp.paidThisYear.filter((p) => !weekly(p.description));
         return (
           <section class="stack" aria-labelledby={`emp-${emp.id}`}>
             <h2 id={`emp-${emp.id}`}>{emp.name}</h2>
@@ -158,11 +155,11 @@ export const PersonalPage: FC<{ data: PublicData; viewer: Viewer; employees: Emp
             {b && current && (
               <div class="card stack">
                 <dl class="kv">
-                  <dt>Salario semanal</dt>
+                  <dt>Pago semanal</dt>
                   <dd class="num">
                     {formatCents(current.weeklyCents)} desde {dayShortYear(current.effectiveFrom)}
                   </dd>
-                  <dt>Salario diario</dt>
+                  <dt>Pago diario</dt>
                   <dd class="num">{formatCents(b.dailyCents)}</dd>
                   <dt>Aguinaldo (15 días)</dt>
                   <dd class="num">{formatCents(b.aguinaldoCents)}</dd>
@@ -172,14 +169,14 @@ export const PersonalPage: FC<{ data: PublicData; viewer: Viewer; employees: Emp
                   <dd class="num">{formatCents(b.primaVacacionalCents)}</dd>
                 </dl>
                 <p class="small muted" style="margin:0">
-                  Mínimos de la Ley Federal del Trabajo (arts. 76, 80 y 87), calculados con el salario de hoy. Confírmalos con un contador.
+                  Mínimos de la Ley Federal del Trabajo (arts. 76, 80 y 87), calculados con el pago de hoy. Confírmalos con un contador.
                 </p>
               </div>
             )}
             <div class="card stack">
               <h3 style="margin:0;font-size:1rem">Pagado en {today.slice(0, 4)}</h3>
               <div class="row">
-                <span>Salarios ({salaries.length} pagos)</span>
+                <span>Pagos semanales ({salaries.length})</span>
                 <b class="num">{formatCents(salaries.reduce((s, p) => s + p.amountCents, 0))}</b>
               </div>
               {others.map((p) => (
@@ -193,7 +190,7 @@ export const PersonalPage: FC<{ data: PublicData; viewer: Viewer; employees: Emp
             </div>
             {emp.salaries.length > 1 && (
               <details class="card">
-                <summary>Historial de salario</summary>
+                <summary>Historial del pago semanal</summary>
                 {emp.salaries.map((s) => (
                   <div class="row">
                     <span>Desde {dayShortYear(s.effectiveFrom)}</span>
@@ -243,14 +240,14 @@ export const UsuariosPage: FC<{
               </div>
               <div class="muted">Desde el {dayLong(state.openTerm.startedAt.slice(0, 10))}</div>
               <p class="small muted" style="margin:0">
-                El siguiente turno empieza con una entrega de administración: la pantalla llega en una próxima versión.
+                El siguiente turno empieza con un <a href="/app/traspaso">traspaso de la administración</a>.
               </p>
             </>
           ) : state.termsCount === 0 ? (
             <form method="post" action="/app/usuarios/primer-turno" class="stack">
               <p style="margin:0">
-                Todavía no hay nadie en turno, así que nadie puede registrar pagos ni gastos (salvo Superadmin). Registra a quien administra hoy
-                y lo que tiene en su poder; los siguientes turnos empiezan con una entrega.
+                Todavía no hay nadie en turno, así que nadie puede registrar pagos ni gastos (salvo Superadmin). Registra a quien administra hoy; los
+                siguientes turnos empiezan con un traspaso.
               </p>
               <label class="field">
                 ¿Quién administra hoy?
@@ -264,19 +261,8 @@ export const UsuariosPage: FC<{
                     ))}
                 </select>
               </label>
-              <div class="grid2">
-                <label class="field">
-                  Tiene en efectivo
-                  <input name="cash" inputmode="decimal" placeholder="$0.00" />
-                </label>
-                <label class="field">
-                  En su cuenta
-                  <input name="transfer" inputmode="decimal" placeholder="$0.00" />
-                </label>
-              </div>
               <p class="small muted" style="margin:0">
-                Según la app hay {formatCents(fundsCents)} en fondos. Escribe cuánto tiene hoy en efectivo y cuánto en su cuenta: sirve para estimar
-                ambos montos en la próxima entrega.
+                Su turno empieza con los {formatCents(fundsCents)} que hay según los registros.
               </p>
               <input type="hidden" name="startedAt" value={now} />
               <button class="primary" type="submit">
@@ -285,7 +271,7 @@ export const UsuariosPage: FC<{
             </form>
           ) : (
             <p class="muted" style="margin:0">
-              No hay turno abierto. Hay una entrega en proceso.
+              No hay turno abierto. Hay un traspaso en proceso.
             </p>
           )}
         </section>

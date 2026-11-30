@@ -6,7 +6,8 @@ import type { PublicData } from "../db/public";
 import type { FormOptions } from "../db/records";
 import type { Viewer } from "../db/session";
 import { Flash } from "./app";
-import { Layout } from "./components";
+import { Icon, Layout } from "./components";
+import { ReceiptPicker } from "./receipts";
 import { dayLong, dayShort } from "./format";
 
 /** A bill as the admin home shows it: with the amount the app expects, if it knows. */
@@ -23,20 +24,9 @@ const stateText = (s: DueBill["state"]) =>
       ? "Vence hoy"
       : `Vence en ${s.daysLeft} ${s.daysLeft === 1 ? "día" : "días"}`;
 
-const MethodChoice: FC<{ name: string; value: "cash" | "transfer" | null }> = ({ name, value }) => (
-  <div class="grid2">
-    <label class="choice">
-      <input type="radio" name={name} value="cash" checked={value !== "transfer"} /> Efectivo
-    </label>
-    <label class="choice">
-      <input type="radio" name={name} value="transfer" checked={value === "transfer"} /> Transferencia
-    </label>
-  </div>
-);
-
-/** "Por pagar" on the admin home: one card per bill that needs attention, overdue first. */
+/** "Por pagar" on the admin home: read-only cards, the most urgent first. Tapping one opens its form; only one is open at a time. */
 export const BillsSection: FC<{ due: DueBill[]; todayIso: IsoDate; canRecord: boolean }> = ({ due, todayIso, canRecord }) => (
-  <section class="stack" aria-labelledby="por-pagar">
+  <section class="stack" aria-labelledby="por-pagar" id="por-pagar-lista">
     <div class="row">
       <h2 id="por-pagar">Por pagar</h2>
       <a href="/app/recurrentes" class="small">
@@ -48,93 +38,70 @@ export const BillsSection: FC<{ due: DueBill[]; todayIso: IsoDate; canRecord: bo
         No hay pagos recurrentes pendientes por ahora.
       </p>
     ) : (
-      due.map(({ bill, state, expectedCents }) => (
-        <article class={`card stack bill${state.kind === "overdue" ? " overdue" : ""}`}>
-          <div class="row" style="align-items:flex-start">
-            <div>
+      due.map(({ bill, state, expectedCents }) => {
+        const head = (
+          <div class="bill-head">
+            <div style="min-width:0">
               <b>{bill.title}</b>
-              <div class="small muted">
-                En público: {bill.publicLabel} – {bill.publicDescription}
-              </div>
+              <div class="small muted">{bill.publicDescription}</div>
+              <span class={`status ${state.kind === "upcoming" ? "info" : "warn"}`}>{stateText(state)}</span>
             </div>
-            <span class={`status ${state.kind === "upcoming" ? "info" : "warn"}`} style="white-space:nowrap">
-              {stateText(state)}
-            </span>
+            <div class="bill-amount">
+              {expectedCents === null ? <span class="small muted">Monto variable</span> : <b class="num">{formatCents(expectedCents)}</b>}
+              {canRecord && (
+                <span class="bill-open" aria-hidden="true">
+                  <Icon name="chevron" size={18} />
+                </span>
+              )}
+            </div>
           </div>
-          <div class="small muted">Corresponde al {dayLong(bill.nextDueOn)}</div>
-          {canRecord && (
-            <>
+        );
+        if (!canRecord) return <article class={`card bill${state.kind === "overdue" ? " overdue" : ""}`}>{head}</article>;
+        return (
+          <details class={`card bill${state.kind === "overdue" ? " overdue" : ""}`} name="por-pagar">
+            <summary>{head}</summary>
+            <div class="bill-body stack">
               <form method="post" action={`/app/recurrentes/${bill.id}/pagar`} enctype="multipart/form-data" class="stack">
                 <input type="hidden" name="vence" value={bill.nextDueOn} />
-                <MethodChoice name="metodo" value={bill.lastMethod} />
-                {expectedCents === null ? (
-                  <>
-                    <div class="grid2">
-                      <label class="field">
-                        Monto
-                        <input name="monto" inputmode="decimal" required placeholder="0.00" autocomplete="off" />
-                      </label>
-                      <label class="field">
-                        Fecha de pago
-                        <input name="fecha" type="date" required max={todayIso} value={todayIso} />
-                      </label>
-                    </div>
-                    <label class="field">
-                      Recibo <span class="small muted" style="font-weight:400">(opcional, solo con sesión)</span>
-                      <input name="archivos" type="file" accept="image/*,application/pdf" multiple capture="environment" />
-                    </label>
-                    <p class="small muted archivos-info" style="margin:0" />
-                    <button class="primary" type="submit">
-                      Guardar pago
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button class="primary" type="submit">
-                      Pagado · {formatCents(expectedCents)}
-                    </button>
-                    <details>
-                      <summary class="small">Otro monto, otra fecha o con recibo</summary>
-                      <div class="stack" style="margin-top:10px">
-                        <div class="grid2">
-                          <label class="field">
-                            Monto
-                            <input name="monto" inputmode="decimal" placeholder={formatCents(expectedCents)} autocomplete="off" />
-                          </label>
-                          <label class="field">
-                            Fecha de pago
-                            <input name="fecha" type="date" max={todayIso} value={todayIso} />
-                          </label>
-                        </div>
-                        <label class="field">
-                          Recibo <span class="small muted" style="font-weight:400">(opcional)</span>
-                          <input name="archivos" type="file" accept="image/*,application/pdf" multiple capture="environment" />
-                        </label>
-                        <p class="small muted archivos-info" style="margin:0" />
-                      </div>
-                    </details>
-                  </>
-                )}
+                <div class="grid2">
+                  <label class="field">
+                    Monto
+                    <input
+                      name="monto"
+                      inputmode="decimal"
+                      required={expectedCents === null}
+                      placeholder="0.00"
+                      value={expectedCents === null ? "" : (expectedCents / 100).toFixed(2)}
+                      autocomplete="off"
+                    />
+                  </label>
+                  <label class="field">
+                    Fecha de pago
+                    <input name="fecha" type="date" required max={todayIso} value={todayIso} />
+                  </label>
+                </div>
+                <ReceiptPicker />
+                <button class="primary" type="submit">
+                  Registrar pago
+                </button>
               </form>
-              <details>
-                <summary class="small" style="color:var(--warn)">
-                  No aplica esta vez
-                </summary>
-                <form method="post" action={`/app/recurrentes/${bill.id}/no-aplica`} class="stack" style="margin-top:10px">
+              <details class="omit">
+                <summary class="button-like">Omitir este pago</summary>
+                <form method="post" action={`/app/recurrentes/${bill.id}/omitir`} class="stack" style="margin-top:12px">
                   <input type="hidden" name="vence" value={bill.nextDueOn} />
                   <label class="field">
-                    ¿Por qué no se paga? <span class="small muted" style="font-weight:400">(todos los vecinos lo verán)</span>
+                    ¿Por qué no se paga esta vez? <span class="small muted" style="font-weight:400">(todos los vecinos lo verán)</span>
                     <input name="motivo" required minlength={5} maxlength={280} placeholder="Vacaciones, el recibo llegó en ceros…" />
                   </label>
                   <button class="secondary" type="submit">
-                    Marcar como “No aplica”
+                    Confirmar que se omite
                   </button>
                 </form>
               </details>
-            </>
-          )}
-        </article>
-      ))
+            </div>
+          </details>
+        );
+      })
     )}
   </section>
 );
@@ -143,7 +110,7 @@ const amountText = (b: RecurringBill, expectedCents: number | null) =>
   b.amountCents !== null
     ? formatCents(b.amountCents)
     : expectedCents !== null
-      ? `${formatCents(expectedCents)} (según el salario)`
+      ? `${formatCents(expectedCents)} (según su pago semanal)`
       : "Varía: se pregunta cada vez";
 
 export const RecurrentesPage: FC<{
@@ -257,7 +224,7 @@ export const RecurrenteFormPage: FC<{
               <input name="monto" inputmode="decimal" value={values.monto ?? ""} placeholder="0.00" autocomplete="off" />
             </label>
             <p class="small muted" style="margin:0">
-              Para el personal con salario registrado, deja “Varía”: el monto sale de su salario semanal.
+              Para el personal con pago semanal registrado, deja “Varía”: el monto sale de su pago semanal.
             </p>
           </fieldset>
           <div class="grid2">

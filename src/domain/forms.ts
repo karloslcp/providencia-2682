@@ -64,7 +64,6 @@ export interface ExpenseInput {
   /** An existing payee, or a new one to create. */
   payee: { id: number } | { name: string; publicLabel: string };
   amountCents: Cents;
-  method: "cash" | "transfer";
   publicDescription: string;
   internalNote: string | null;
 }
@@ -97,7 +96,6 @@ export function validateExpense(
     categoryId,
     payee,
     amountCents: amount(form.monto, "el monto"),
-    method: method(form.metodo),
     publicDescription,
     internalNote: text(form.nota, 280) || null,
   };
@@ -135,7 +133,6 @@ export interface OccurrenceInput {
   dueOn: IsoDate;
   spentOn: IsoDate;
   amountCents: Cents;
-  method: "cash" | "transfer";
 }
 
 /**
@@ -155,7 +152,6 @@ export function validateOccurrence(
     dueOn: ctx.nextDueOn,
     spentOn: date(form.fecha || ctx.today, ctx.today, ctx.earliest),
     amountCents,
-    method: method(form.metodo),
   };
 }
 
@@ -262,8 +258,7 @@ export function validateFeeChange(
 
 export interface HandoverDraftInput {
   toEmail: string;
-  cashCents: Cents;
-  transferCents: Cents;
+  amountCents: Cents;
   differenceNote: string | null;
   itemsNote: string | null;
 }
@@ -286,8 +281,7 @@ export function validateHandoverDraft(form: Record<string, string>, ctx: { candi
   if (!ctx.candidates.includes(toEmail)) throw new FormError("Elige quién recibe la administración.");
   return {
     toEmail,
-    cashCents: amountOrZero(form.efectivo, "el efectivo"),
-    transferCents: amountOrZero(form.transferencia, "lo transferido"),
+    amountCents: amountOrZero(form.monto, "el monto entregado"),
     differenceNote: text(form.diferencia, 500) || null,
     itemsNote: text(form.otros, 1000) || null,
   };

@@ -6,23 +6,45 @@ import type { Viewer } from "./session";
 export interface FormOptions {
   apartments: { id: number; label: string; tenantName: string | null }[];
   categories: { id: number; name: string }[];
-  payees: { id: number; name: string; publicLabel: string; employeeId: number | null }[];
+  /** Most paid first. */
+  payees: {
+    id: number;
+    name: string;
+    publicLabel: string;
+    employeeId: number | null;
+    /** Categories they've been paid under (expenses and recurring bills), to suggest them first. */
+    categoryIds: number[];
+    /** The public description of their latest expense, to prefill it. */
+    lastDescription: string | null;
+  }[];
   earliest: string;
 }
 
 export async function loadFormOptions(db: D1Database): Promise<FormOptions> {
-  const [apts, cats, payees, settings] = await db.batch([
+  const [apts, cats, payees, settings, used] = await db.batch([
     db.prepare("SELECT id, label, tenant_name FROM apartments WHERE active = 1 ORDER BY number"),
     db.prepare("SELECT id, name FROM expense_categories ORDER BY sort, name"),
     db.prepare(
-      `SELECT p.id, p.name, p.public_label, (SELECT e.id FROM employees e WHERE e.payee_id = p.id AND e.active = 1 LIMIT 1) AS employee_id
+      `SELECT p.id, p.name, p.public_label,
+              (SELECT e.id FROM employees e WHERE e.payee_id = p.id AND e.active = 1 LIMIT 1) AS employee_id,
+              (SELECT x.public_description FROM expenses x WHERE x.payee_id = p.id AND x.voided_at IS NULL
+                ORDER BY x.spent_on DESC, x.id DESC LIMIT 1) AS last_description
          FROM payees p
         ORDER BY (SELECT count(*) FROM expenses x WHERE x.payee_id = p.id) DESC, p.name`,
     ),
     db.prepare("SELECT opening_date FROM settings WHERE id = 1"),
+    db.prepare(
+      `SELECT payee_id, category_id FROM expenses WHERE voided_at IS NULL
+       UNION SELECT payee_id, category_id FROM recurring_expenses`,
+    ),
   ]);
   type R = Record<string, unknown>;
   const rows = (r: D1Result | undefined) => (r?.results ?? []) as R[];
+  const categoriesOf = new Map<number, number[]>();
+  for (const u of rows(used)) {
+    const id = Number(u.payee_id);
+    categoriesOf.set(id, [...(categoriesOf.get(id) ?? []), Number(u.category_id)]);
+  }
   return {
     apartments: rows(apts).map((a) => ({ id: Number(a.id), label: String(a.label), tenantName: a.tenant_name === null ? null : String(a.tenant_name) })),
     categories: rows(cats).map((c) => ({ id: Number(c.id), name: String(c.name) })),
@@ -31,6 +53,8 @@ export async function loadFormOptions(db: D1Database): Promise<FormOptions> {
       name: String(p.name),
       publicLabel: String(p.public_label),
       employeeId: p.employee_id === null ? null : Number(p.employee_id),
+      categoryIds: categoriesOf.get(Number(p.id)) ?? [],
+      lastDescription: p.last_description === null || p.last_description === undefined ? null : String(p.last_description),
     })),
     earliest: String(rows(settings)[0]?.opening_date ?? "2000-01-01"),
   };
@@ -65,10 +89,10 @@ export async function recordExpense(db: D1Database, by: Viewer, e: ExpenseInput,
   const employeeId = options.payees.find((p) => p.id === payeeId)?.employeeId ?? null;
   const row = await db
     .prepare(
-      `INSERT INTO expenses (spent_on, category_id, payee_id, employee_id, amount_cents, method, public_description, internal_note, recorded_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      `INSERT INTO expenses (spent_on, category_id, payee_id, employee_id, amount_cents, public_description, internal_note, recorded_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     )
-    .bind(e.spentOn, e.categoryId, payeeId, employeeId, e.amountCents, e.method, e.publicDescription, e.internalNote, by.email)
+    .bind(e.spentOn, e.categoryId, payeeId, employeeId, e.amountCents, e.publicDescription, e.internalNote, by.email)
     .first<{ id: number }>();
   const id = Number(row!.id);
   await audit(db, by.email, "create", "expenses", String(id), null, { ...e, payeeId }).run();
@@ -127,13 +151,14 @@ export interface RecentRecord {
 export async function loadRecent(db: D1Database, limit = 8): Promise<RecentRecord[]> {
   const { results } = await db
     .prepare(
-      `SELECT * FROM (
+      `SELECT r.*, COALESCE(u.name, r.recorded_by) AS recorder_name FROM (
          SELECT 'pago' AS kind, p.id, p.paid_on AS date, a.label AS title, p.amount_cents, p.recorded_by, p.created_at
            FROM payments p JOIN apartments a ON a.id = p.apartment_id WHERE p.voided_at IS NULL AND p.recorded_by <> 'import'
          UNION ALL
          SELECT 'gasto', e.id, e.spent_on, py.name || ' – ' || e.public_description, e.amount_cents, e.recorded_by, e.created_at
            FROM expenses e JOIN payees py ON py.id = e.payee_id WHERE e.voided_at IS NULL AND e.recorded_by <> 'import'
-       ) ORDER BY created_at DESC LIMIT ?`,
+       ) r LEFT JOIN users u ON u.email = r.recorded_by
+       ORDER BY r.created_at DESC LIMIT ?`,
     )
     .bind(limit)
     .all<Record<string, unknown>>();
@@ -143,6 +168,7 @@ export async function loadRecent(db: D1Database, limit = 8): Promise<RecentRecor
     date: String(r.date),
     title: String(r.title),
     amountCents: Number(r.amount_cents),
-    recordedBy: String(r.recorded_by),
+    /** The person's name; their email only if they're no longer a user. */
+    recordedBy: String(r.recorder_name),
   }));
 }
