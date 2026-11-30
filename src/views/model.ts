@@ -93,6 +93,8 @@ export interface ResumenModel {
 export interface ChangeLine {
   on: IsoDate;
   at: string;
+  /** Logged-in only: the same line with the funds handed over (kept off the public page). */
+  textWithFunds?: string;
   text: string;
   /** The reason given, or what else changed. */
   detail: string | null;
@@ -133,7 +135,8 @@ export function changesFor(data: PublicData, period: Period, asOf: IsoDate): Cha
       lines.push({
         on: c.on,
         at: c.at,
-        text: `${c.fromLabel} traspasó la administración a ${c.toLabel} con ${formatCents(c.totalCents)}.`,
+        text: `${c.fromLabel} traspasó la administración a ${c.toLabel}.`,
+        textWithFunds: `${c.fromLabel} traspasó la administración a ${c.toLabel} con ${formatCents(c.totalCents)}.`,
         detail:
           c.differenceCents === 0
             ? "Coincidió con los registros."
