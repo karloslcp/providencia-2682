@@ -200,7 +200,9 @@ app.get("/app/gastos", async (c) => {
 
 app.get("/app/gastos/:id{[0-9]+}", async (c) => {
   const { data, priv } = await loadAll(c.env);
-  const e = data.expenses.find((x) => x.id === Number(c.req.param("id")));
+  const id = Number(c.req.param("id"));
+  // Voided expenses stay reachable from the list, to see what was voided and why.
+  const e = data.expenses.find((x) => x.id === id) ?? data.voidedExpenses.find((x) => x.id === id);
   if (!e) return c.html(<NotFoundPage buildingName={data.buildingName} />, 404);
   const v = c.get("viewer");
   return c.html(
@@ -238,7 +240,13 @@ app.get("/app/archivos/:id{[0-9]+}", async (c) => {
       "Content-Disposition": `inline; filename="${name}"`,
       "Cache-Control": "private, max-age=3600",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+      // Images and anything else stay sandboxed. Browsers won't display a
+      // sandboxed PDF, so PDFs (uploaded by admins, checked by type) only
+      // limit who may embed them, for the preview on the expense page.
+      "Content-Security-Policy":
+        row.mime === "application/pdf"
+          ? "frame-ancestors 'self'"
+          : "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
     },
   });
 });

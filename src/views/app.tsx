@@ -4,10 +4,10 @@ import type { IsoDate } from "../domain/dates";
 import { formatCents } from "../domain/money";
 import type { AdminState } from "../db/admin";
 import type { EmployeeView, PrivateExtras } from "../db/private";
-import type { PublicData, PublicExpense } from "../db/public";
+import type { PublicData, PublicExpense, Voided } from "../db/public";
 import type { Viewer } from "../db/session";
 import { ReceiptPicker } from "./receipts";
-import { Layout } from "./components";
+import { Icon, Layout } from "./components";
 import { VoidForm } from "./record";
 import { dayLong, dayShortYear, MONTH_NAMES } from "./format";
 
@@ -52,24 +52,31 @@ export const NoAccessPage: FC<{ email: string | null; reason: string }> = ({ ema
   </Layout>
 );
 
-export const ExpensePage: FC<{ data: PublicData; priv: PrivateExtras; viewer: Viewer; e: PublicExpense; canRecord: boolean; ok?: string; error?: string }> = ({
-  data,
-  priv,
-  viewer,
-  e,
-  canRecord,
-  ok,
-  error,
-}) => {
+export const ExpensePage: FC<{
+  data: PublicData;
+  priv: PrivateExtras;
+  viewer: Viewer;
+  e: PublicExpense & Partial<Voided>;
+  canRecord: boolean;
+  ok?: string;
+  error?: string;
+}> = ({ data, priv, viewer, e, canRecord: canRecordAny, ok, error }) => {
   const info = priv.expenses.get(e.id);
+  const voided = e.voidedOn !== undefined;
+  const canRecord = canRecordAny && !voided;
   const files = priv.attachments.get(e.id) ?? [];
   return (
     <Layout title={e.title} tab="gastos" buildingName={data.buildingName} term={data.term} viewer={viewer}>
       <main>
         <a href={`/app/gastos?mes=${e.spentOn.slice(0, 7)}`}>‹ Gastos de ese mes</a>
         <Flash ok={ok} error={error} />
+        {voided && (
+          <p class="notice err" role="note">
+            Anulado el {dayLong(e.voidedOn!)}: {e.voidReason}. No cuenta en los totales.
+          </p>
+        )}
         <section class="card stack">
-          <h2>{e.title}</h2>
+          <h2>{voided ? <s>{e.title}</s> : e.title}</h2>
           <div class="big num" style="font-size:2rem">
             {formatCents(e.amountCents)}
           </div>
@@ -107,8 +114,14 @@ export const ExpensePage: FC<{ data: PublicData; priv: PrivateExtras; viewer: Vi
                     <img src={`/app/archivos/${f.id}`} alt={f.originalName ?? "Comprobante"} loading="lazy" />
                   </a>
                 ) : (
-                  <a class="btn" href={`/app/archivos/${f.id}`}>
-                    {f.originalName ?? "Comprobante"} · {SIZE(f.sizeBytes)}
+                  // registro.js puts the PDF itself here where the browser can show it inline.
+                  <a class="pdf-tile" href={`/app/archivos/${f.id}`} data-pdf={`/app/archivos/${f.id}`}>
+                    <span class="pdf-face">
+                      <Icon name="file" size={32} />
+                      <b>PDF</b>
+                    </span>
+                    <span class="pdf-name">{f.originalName ?? "Comprobante"}</span>
+                    <span class="small muted">{SIZE(f.sizeBytes)} · Ver PDF</span>
                   </a>
                 ),
               )}
@@ -124,6 +137,7 @@ export const ExpensePage: FC<{ data: PublicData; priv: PrivateExtras; viewer: Vi
           )}
         </section>
         {canRecord && <VoidForm action={`/app/gastos/${e.id}/anular`} what="este gasto" />}
+        <script src="/registro.js" defer />
       </main>
     </Layout>
   );

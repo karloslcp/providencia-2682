@@ -6,7 +6,7 @@ import type { PublicData } from "../db/public";
 import type { FormOptions, RecentRecord } from "../db/records";
 import type { Viewer } from "../db/session";
 import { Flash } from "./app";
-import { Icon, Layout, StatusPill, statusDetail } from "./components";
+import { Icon, Layout, StatusPill, statusDetail, type IconName } from "./components";
 import { dayLong, dayShortYear, monthLower } from "./format";
 import type { PaymentPreview, ResumenModel } from "./model";
 import { BillsSection, type DueBill } from "./recurring";
@@ -17,6 +17,47 @@ export const PausedNotice: FC = () => (
     Hay un traspaso de la administración esperando confirmación: el registro de pagos y gastos está en pausa hasta que se confirme o se cancele.
   </p>
 );
+
+/** "Más opciones" on the admin home: each with a line saying what it's for. */
+const MoreOptions: FC<{ viewer: Viewer }> = ({ viewer }) => {
+  const runsTerm = viewer.holdsTerm || viewer.role === "superadmin";
+  const items: { href: string; icon: IconName; title: string; desc: string }[] = [
+    { href: "/app/cuotas", icon: "coins", title: "Cuotas", desc: "Cuánto paga cada departamento" },
+    { href: "/app/recurrentes", icon: "repeat", title: "Pagos recurrentes", desc: "Agua, luz y pago semanal" },
+    ...(runsTerm
+      ? [
+          { href: "/app/suplentes", icon: "people" as IconName, title: "Suplentes", desc: "Alguien que te cubra unos días" },
+          { href: "/app/traspaso", icon: "swap" as IconName, title: "Traspaso", desc: "Al terminar tu turno" },
+        ]
+      : []),
+    { href: "/app/personal", icon: "person", title: "Personal", desc: "Pago semanal y prestaciones" },
+    ...(viewer.role === "superadmin"
+      ? [{ href: "/app/usuarios", icon: "shield" as IconName, title: "Usuarios", desc: "Quién puede entrar y con qué permisos" }]
+      : []),
+    { href: "/cartel", icon: "qr", title: "Cartel con QR", desc: "Para imprimir y pegar en la entrada" },
+  ];
+  return (
+    <section class="stack" aria-labelledby="mas-opciones">
+      <h2 id="mas-opciones">Más opciones</h2>
+      <ul class="menu-list">
+        {items.map((it) => (
+          <li>
+            <a href={it.href}>
+              <span class="menu-icon">
+                <Icon name={it.icon} size={22} />
+              </span>
+              <span class="menu-text">
+                <b>{it.title}</b>
+                <span class="small muted">{it.desc}</span>
+              </span>
+              <Icon name="chevron" size={18} />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+};
 
 export const InicioPage: FC<{
   data: PublicData;
@@ -53,10 +94,14 @@ export const InicioPage: FC<{
 
         <div class="grid2">
           <a class="btn big-btn" href="/app/pagos/nuevo" aria-disabled={!canRecord}>
-            + Pago recibido
+            <Icon name="wallet" size={26} />
+            Registrar pago
+            <span class="small">de una cuota</span>
           </a>
           <a class="btn big-btn" href="/app/gastos/nuevo" aria-disabled={!canRecord}>
-            + Gasto
+            <Icon name="receipt" size={26} />
+            Registrar gasto
+            <span class="small">del edificio</span>
           </a>
         </div>
 
@@ -122,27 +167,7 @@ export const InicioPage: FC<{
         </section>
 
         <script src="/registro.js" defer />
-        <nav class="grid2" aria-label="Configuración">
-          <a class="btn" href="/app/cuotas">
-            Cuotas
-          </a>
-          <a class="btn" href="/app/recurrentes">
-            Pagos recurrentes
-          </a>
-          <a class="btn" href="/cartel">
-            Cartel con QR
-          </a>
-          {(viewer.holdsTerm || viewer.role === "superadmin") && (
-            <>
-              <a class="btn" href="/app/suplentes">
-                Suplentes
-              </a>
-              <a class="btn" href="/app/traspaso">
-                Traspaso
-              </a>
-            </>
-          )}
-        </nav>
+        <MoreOptions viewer={viewer} />
       </main>
     </Layout>
   );
@@ -357,9 +382,9 @@ export const GastoPage: FC<{
 );
 
 export const VoidForm: FC<{ action: string; what: string }> = ({ action, what }) => (
-  <details class="card">
-    <summary style="color:var(--warn)">Anular {what}</summary>
-    <form method="post" action={action} class="stack" style="margin-top:12px">
+  <details class="omit danger">
+    <summary class="button-like">Anular {what}</summary>
+    <form method="post" action={action} class="stack card" style="margin-top:12px">
       <label class="field">
         ¿Por qué se anula? <span class="small muted" style="font-weight:400">(todos los vecinos lo verán)</span>
         <input name="motivo" required minlength={5} maxlength={280} placeholder="Se registró dos veces, monto equivocado…" />
@@ -368,7 +393,7 @@ export const VoidForm: FC<{ action: string; what: string }> = ({ action, what })
         No se borra: queda tachado en la lista, sin contar en los totales, y aparece en “Cambios del mes”.
       </p>
       <button class="secondary" type="submit" style="border-color:var(--warn);color:var(--warn)">
-        Anular {what}
+        Confirmar que se anula
       </button>
     </form>
   </details>
