@@ -1,4 +1,4 @@
-import type { IsoDate } from "./dates";
+import { startOfDayIn, type IsoDate } from "./dates";
 
 export type Role = "publico" | "vecino" | "administracion" | "superadmin";
 
@@ -26,6 +26,8 @@ export interface Substitute {
   /** Inclusive; null until revoked. */
   endsOn: IsoDate | null;
   revokedAt: string | null;
+  /** When it was granted (to the second); older rows may not have it. */
+  grantedAt?: string | null;
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -66,14 +68,43 @@ export function canRecord(role: Role | null, handoverAwaitingConfirmation: boole
 }
 
 /**
- * Who may void a payment or expense, or add receipts to one: the person who
- * recorded it (while they can record), or a Superadmin. When an admin's term
- * or a substitution ends, what they recorded stays exactly as it is; the next
- * admin can't change it either.
+ * When this person's current recording rights began, as an ISO instant: the
+ * start of the term they hold, or of the substitution covering today. Null if
+ * they can't record. Superadmins aren't limited, so this isn't used for them.
  */
-export function canChangeRecord(viewer: { email: string; role: Role | null; handoverPending: boolean }, recordedBy: string): boolean {
-  if (!canRecord(viewer.role, viewer.handoverPending)) return false;
-  return viewer.role === "superadmin" || recordedBy.trim().toLowerCase() === viewer.email.trim().toLowerCase();
+export function rightsSince(
+  email: string,
+  openTerm: { userEmail: string; startedAt: string } | null,
+  substitutes: readonly Substitute[],
+  today: IsoDate,
+  timeZone: string,
+): string | null {
+  if (openTerm && same(openTerm.userEmail, email)) return openTerm.startedAt;
+  // From the later of the day it starts and the moment it was granted: a
+  // substitution granted at 3 pm to start today covers records from 3 pm on.
+  const covering = substitutes
+    .filter((s) => same(s.userEmail, email) && s.revokedAt === null && s.startsOn <= today && (s.endsOn === null || today <= s.endsOn))
+    .map((s) => {
+      const dayStart = startOfDayIn(timeZone, s.startsOn);
+      return s.grantedAt && s.grantedAt > dayStart ? s.grantedAt : dayStart;
+    })
+    .sort();
+  return covering.length ? covering[0]! : null;
 }
 
-export const LOCKED_RECORD = "Solo quien lo registró o un Superadmin puede anularlo o agregarle comprobantes.";
+/**
+ * Who may void a payment or expense, or add receipts to one: a Superadmin, or
+ * the person who recorded it, if they recorded it during the term or
+ * substitution they're in now. When that ends, what they recorded is locked
+ * for everyone but a Superadmin, them included, even if they come back later.
+ */
+export function canChangeRecord(
+  viewer: { email: string; role: Role | null; handoverPending: boolean; rightsSince: string | null },
+  record: { recordedBy: string; createdAt: string },
+): boolean {
+  if (!canRecord(viewer.role, viewer.handoverPending)) return false;
+  if (viewer.role === "superadmin") return true;
+  return same(record.recordedBy.trim(), viewer.email.trim()) && viewer.rightsSince !== null && record.createdAt >= viewer.rightsSince;
+}
+
+export const LOCKED_RECORD = "Solo quien lo registró, durante su mismo turno, o un Superadmin puede anularlo o agregarle comprobantes.";

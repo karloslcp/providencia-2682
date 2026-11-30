@@ -123,7 +123,7 @@ export async function addAttachments(db: D1Database, bucket: R2Bucket, by: Viewe
 export async function voidRecord(db: D1Database, by: Viewer, table: "payments" | "expenses", id: number, reason: string): Promise<boolean> {
   const before = await db.prepare(`SELECT * FROM ${table} WHERE id = ? AND voided_at IS NULL`).bind(id).first();
   if (!before) return false;
-  if (!canChangeRecord(by, String(before.recorded_by))) throw new FormError(LOCKED_RECORD);
+  if (!canChangeRecord(by, { recordedBy: String(before.recorded_by), createdAt: String(before.created_at) })) throw new FormError(LOCKED_RECORD);
   const at = new Date().toISOString();
   const statements = [
     db.prepare(`UPDATE ${table} SET voided_at = ?, void_reason = ? WHERE id = ? AND voided_at IS NULL`).bind(at, reason, id),

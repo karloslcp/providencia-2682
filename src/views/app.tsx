@@ -139,7 +139,7 @@ export const ExpensePage: FC<{
           )}
         </section>
         {canRecord && <VoidForm action={`/app/gastos/${e.id}/anular`} what="este gasto" />}
-        {locked && !voided && info && <LockedNote recordedBy={info.recordedBy} recordedByEmail={info.recordedByEmail} what="gasto" />}
+        {locked && !voided && info && <LockedNote recordedBy={info.recordedBy} recordedByEmail={info.recordedByEmail} what="gasto" viewerEmail={viewer.email} />}
         <script src="/registro.js" defer />
       </main>
     </Layout>

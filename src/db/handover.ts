@@ -297,8 +297,8 @@ export async function loadSubstitutes(db: D1Database, today: string): Promise<Su
 
 export async function grantSubstitute(db: D1Database, by: Viewer, s: SubstituteInput) {
   const row = await db
-    .prepare("INSERT INTO substitutes (user_email, granted_by, starts_on, ends_on, reason) VALUES (?, ?, ?, ?, ?) RETURNING id")
-    .bind(s.userEmail, by.email, s.startsOn, s.endsOn, s.reason)
+    .prepare("INSERT INTO substitutes (user_email, granted_by, starts_on, ends_on, reason, granted_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
+    .bind(s.userEmail, by.email, s.startsOn, s.endsOn, s.reason, new Date().toISOString())
     .first<{ id: number }>();
   await audit(db, by.email, "create", "substitutes", String(row!.id), null, s).run();
 }

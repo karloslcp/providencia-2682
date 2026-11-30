@@ -77,6 +77,7 @@ const VIEWER: Viewer = {
   holdsTerm: false,
   handoverPending: false,
   handoverToConfirm: false,
+  rightsSince: null,
 };
 const PRIV: PrivateExtras = { tenantNames: new Map(), expenses: new Map(), attachments: new Map(), payments: new Map() };
 

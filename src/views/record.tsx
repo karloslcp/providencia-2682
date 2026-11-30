@@ -382,15 +382,26 @@ export const GastoPage: FC<{
 );
 
 /** Shown to an admin looking at a record they can't change: who recorded it, and who can. */
-export const LockedNote: FC<{ recordedBy: string; recordedByEmail: string; what: string }> = ({ recordedBy, recordedByEmail, what }) => (
-  <p class="notice locked" role="note">
-    <Icon name="lock" size={16} />
-    <span>
-      {recordedByEmail === "import" ? `Este ${what} se importó de la hoja de cálculo.` : `Este ${what} lo registró ${recordedBy}.`} Solo{" "}
-      {recordedByEmail === "import" ? "" : "esa persona o "}un Superadmin puede anularlo o agregarle comprobantes.
-    </span>
-  </p>
-);
+export const LockedNote: FC<{ recordedBy: string; recordedByEmail: string; what: string; viewerEmail: string }> = ({
+  recordedBy,
+  recordedByEmail,
+  what,
+  viewerEmail,
+}) => {
+  const mine = recordedByEmail.toLowerCase() === viewerEmail.toLowerCase();
+  const text =
+    recordedByEmail === "import"
+      ? `Este ${what} se importó de la hoja de cálculo. Solo un Superadmin puede anularlo o agregarle comprobantes.`
+      : mine
+        ? `Registraste este ${what} en un turno anterior. Ya solo un Superadmin puede anularlo o agregarle comprobantes.`
+        : `Este ${what} lo registró ${recordedBy}. Solo esa persona, durante su mismo turno, o un Superadmin puede anularlo o agregarle comprobantes.`;
+  return (
+    <p class="notice locked" role="note">
+      <Icon name="lock" size={16} />
+      <span>{text}</span>
+    </p>
+  );
+};
 
 export const VoidForm: FC<{ action: string; what: string }> = ({ action, what }) => (
   <details class="omit danger">
@@ -471,7 +482,7 @@ export const PagoDetailPage: FC<{ data: PublicData; viewer: Viewer; p: PaymentDe
         </dl>
       </section>
       {canRecord && !p.voidedAt && <VoidForm action={`/app/pagos/${p.id}/anular`} what="este pago" />}
-      {locked && !p.voidedAt && <LockedNote recordedBy={p.recordedBy} recordedByEmail={p.recordedByEmail} what="pago" />}
+      {locked && !p.voidedAt && <LockedNote recordedBy={p.recordedBy} recordedByEmail={p.recordedByEmail} what="pago" viewerEmail={viewer.email} />}
     </main>
   </Layout>
 );
