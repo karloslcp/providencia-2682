@@ -24,6 +24,7 @@ import { canRecord } from "./domain/roles";
 import { addAttachments, loadFormOptions, loadRecent, recordExpense, recordPayment, voidRecord } from "./db/records";
 import { addUser, AdminError, createFirstTerm, loadAdminState, setTenantNames, setTermEndMonth, updateUser } from "./db/admin";
 import { formatPhone } from "./domain/contact";
+import { backupDatabase } from "./db/backup";
 import { createMonthlyCharges } from "./db/charges";
 import { loadDirectory, loadPayeeProfile, savePayee } from "./db/directory";
 import { applyFeeChange, loadFees, previewFeeChange } from "./db/fees";
@@ -59,6 +60,8 @@ import { apartmentRows, deptoModel, gastosModel, pickPeriod, previewPayment, res
 export interface Env {
   DB: D1Database;
   RECEIPTS: R2Bucket;
+  /** Daily database backups: private, separate from the receipts. */
+  BACKUPS: R2Bucket;
   TIMEZONE: string;
   ACCESS_TEAM_DOMAIN: string;
   ACCESS_AUD: string;
@@ -933,6 +936,13 @@ export default {
       createMonthlyCharges(env.DB, period).then((created) => {
         if (created.length) console.log(`Cuotas de ${period} creadas: ${created.length}`);
       }),
+    );
+    // Daily copy of the database in its own private bucket (receipts stay in theirs).
+    ctx.waitUntil(
+      backupDatabase(env.DB, env.BACKUPS, today(env)).then(
+        (b) => console.log(`Respaldo: ${b.keys.join(", ")} (${b.rows} filas, ${Math.round(b.bytes / 1024)} KB)`),
+        (e) => console.error(`Respaldo fallido: ${(e as Error).message}`),
+      ),
     );
   },
 } satisfies ExportedHandler<Env>;

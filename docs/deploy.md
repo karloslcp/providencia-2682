@@ -53,6 +53,13 @@ npx wrangler r2 bucket create providencia-receipts
 
 Leave it private and keep the **Standard** storage class: the free tier doesn't cover Infrequent Access. The Worker is the only way in, and only logged-in users get files.
 
+3. Create the backups bucket, and have daily copies deleted after 90 days (see [backups.md](backups.md)):
+
+```sh
+npx wrangler r2 bucket create providencia-backups
+npx wrangler r2 bucket lifecycle add providencia-backups diarios-90-dias diario/ --expire-days 90
+```
+
 ## 5. Deploy the Worker on the domain
 
 `wrangler.toml` already declares `providencia2682.fyi` as the Worker's custom domain, so the first deploy also creates the DNS record and the certificate:

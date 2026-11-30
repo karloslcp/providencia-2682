@@ -6,7 +6,7 @@ compatibility_date = "2026-11-01"
 routes = [{ pattern = "providencia2682.fyi", custom_domain = true }]
 
 # Daily at 06:05 UTC (00:05 in Guadalajara): creates the month's charges on
-# the 1st, and catches up any day if a run was missed. Harmless otherwise.
+# the 1st (catching up any day if a run was missed), and backs up the database.
 [triggers]
 crons = ["5 6 * * *"]
 
@@ -21,6 +21,12 @@ migrations_dir = "migrations"
 [[r2_buckets]]
 binding = "RECEIPTS"
 bucket_name = "providencia-receipts"
+
+# Daily database backups (docs/backups.md). A separate private bucket, so
+# nothing that touches the receipts can touch the backups, and vice versa.
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "providencia-backups"
 
 [vars]
 TIMEZONE = "America/Mexico_City"
