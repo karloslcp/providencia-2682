@@ -160,6 +160,7 @@ details.new-payee>summary .when-open,details.new-payee[open]>summary .when-close
 details.new-payee[open]>summary .when-open{display:inline}
 details.note>summary{list-style:none;cursor:pointer;color:var(--brand);font-weight:600;padding:8px 0}
 .preview{margin:0;padding:12px 14px;border:1px dashed var(--line-strong);border-radius:12px;display:flex;flex-direction:column;gap:4px}
+.plain-list{margin:0;padding:14px 16px 14px 34px;display:flex;flex-direction:column;gap:6px}
 [hidden]{display:none!important}
 li.is-voided{opacity:.8}
 li.is-voided a,li.is-voided span[style*="font-weight:600"],li.is-voided .meta{text-decoration:line-through}
@@ -177,6 +178,7 @@ a.big-btn .small{font-weight:400;opacity:.85}
 .menu-list a{display:flex;align-items:center;gap:14px;padding:12px 14px;min-height:64px;color:var(--ink);text-decoration:none}
 .menu-list a>svg{color:var(--muted);flex:none}
 .menu-icon{flex:none;width:40px;height:40px;border-radius:12px;background:var(--brand-tint);color:var(--brand);display:flex;align-items:center;justify-content:center}
+.menu-icon.initial{font-weight:700;font-size:1.15rem}
 .menu-text{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
 a.big-btn:hover{color:#fff;background:var(--brand-dark)}
 a[aria-disabled=true]{pointer-events:none;opacity:.45}

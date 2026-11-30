@@ -5,7 +5,7 @@ import type { Period } from "../domain/dates";
 import { monthLower, monthTitle, dayShortYear } from "./format";
 import type { Viewer } from "../db/session";
 
-export type Tab = "resumen" | "deptos" | "gastos" | "personal" | "usuarios" | "inicio" | "traspaso";
+export type Tab = "resumen" | "deptos" | "gastos" | "personal" | "usuarios" | "inicio" | "traspaso" | "directorio";
 
 const ROLE_NAMES = { publico: "Público", vecino: "Vecino", administracion: "Administración", superadmin: "Superadmin" } as const;
 
@@ -89,6 +89,12 @@ const icon = {
       <path d="M6 5.5h4M6 8.5h4" />
     </>
   ),
+  book: (
+    <>
+      <path d="M3 2.5h8.5a1.5 1.5 0 011.5 1.5v10H4.5A1.5 1.5 0 013 12.5z" />
+      <path d="M3 12.5A1.5 1.5 0 014.5 11H13M6 5.5h4" />
+    </>
+  ),
   wallet: (
     <>
       <rect x="1.8" y="4" width="12.4" height="9.5" rx="1.5" />
@@ -152,9 +158,14 @@ export const Layout: FC<{
                     Administrar
                   </a>
                 ) : (
-                  <a href="/app/personal" aria-current={tab === "personal" ? "page" : undefined}>
-                    Personal
-                  </a>
+                  <>
+                    <a href="/app/directorio" aria-current={tab === "directorio" ? "page" : undefined}>
+                      Directorio
+                    </a>
+                    <a href="/app/personal" aria-current={tab === "personal" ? "page" : undefined}>
+                      Personal
+                    </a>
+                  </>
                 )}
                 <a href="/cdn-cgi/access/logout">Salir</a>
               </span>

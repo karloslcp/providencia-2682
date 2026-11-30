@@ -12,6 +12,7 @@ import {
   validateFeeChange,
   validateHandoverDraft,
   validateOccurrence,
+  validatePayee,
   validatePayment,
   validateRecurring,
   validateSubstitute,
@@ -22,7 +23,9 @@ import { termEndNotice } from "./domain/handover";
 import { canRecord } from "./domain/roles";
 import { addAttachments, loadFormOptions, loadRecent, recordExpense, recordPayment, voidRecord } from "./db/records";
 import { addUser, AdminError, createFirstTerm, loadAdminState, setTenantNames, setTermEndMonth, updateUser } from "./db/admin";
+import { formatPhone } from "./domain/contact";
 import { createMonthlyCharges } from "./db/charges";
+import { loadDirectory, loadPayeeProfile, savePayee } from "./db/directory";
 import { applyFeeChange, loadFees, previewFeeChange } from "./db/fees";
 import {
   actsForOutgoing,
@@ -45,6 +48,7 @@ import { STYLES } from "./views/styles";
 import { CLIENT_JS } from "./views/client";
 import { GastoPage, InicioPage, PagoDetailPage, PagoPage, PaymentPreviewFragment, type PaymentDetail } from "./views/record";
 import { CuotasConfirmPage, CuotasPage } from "./views/fees";
+import { DirectorioPage, PayeeFormPage, PayeePage } from "./views/directory";
 import { PosterPage } from "./views/poster";
 import { QR_SVG } from "./views/qr";
 import { SuplentesPage, TraspasoPage } from "./views/handover";
@@ -756,6 +760,62 @@ app.post("/app/suplentes/:id{[0-9]+}/quitar", termHolder, async (c) => {
     return c.redirect(`/app/suplentes?error=${encodeURIComponent(e.message)}`, 303);
   }
 });
+
+// ----------------------------------------------------------- directory
+
+/** Contacts can be edited by whoever runs the building, even while a handover pauses recording. */
+const editsDirectory = (v: Viewer) => v.role === "administracion" || v.role === "superadmin";
+const directoryEditor = async (c: Context<AppEnv>, next: () => Promise<void>) => {
+  if (!editsDirectory(c.get("viewer"))) return c.redirect("/app/directorio", 303);
+  await next();
+};
+
+app.get("/app/directorio", async (c) => {
+  const v = c.get("viewer");
+  const [data, entries] = await Promise.all([loadPublicData(c.env.DB), loadDirectory(c.env.DB)]);
+  return c.html(<DirectorioPage data={data} viewer={v} entries={entries} canEdit={editsDirectory(v)} ok={c.req.query("ok")} />);
+});
+
+app.get("/app/directorio/:id{[0-9]+}", async (c) => {
+  const v = c.get("viewer");
+  const [data, profile] = await Promise.all([loadPublicData(c.env.DB), loadPayeeProfile(c.env.DB, Number(c.req.param("id")))]);
+  if (!profile) return c.html(<NotFoundPage buildingName={data.buildingName} />, 404);
+  return c.html(
+    <PayeePage data={data} viewer={v} profile={profile} canEdit={editsDirectory(v)} all={c.req.query("todos") === "1"} ok={c.req.query("ok")} />,
+  );
+});
+
+const payeeForm = async (c: Context<AppEnv>, id: number | null, values: Record<string, string>, error?: string) =>
+  c.html(<PayeeFormPage data={await loadPublicData(c.env.DB)} viewer={c.get("viewer")} id={id} values={values} error={error} />, error ? 400 : 200);
+
+app.get("/app/directorio/nuevo", directoryEditor, (c) => payeeForm(c, null, {}));
+
+app.get("/app/directorio/:id{[0-9]+}/editar", directoryEditor, async (c) => {
+  const profile = await loadPayeeProfile(c.env.DB, Number(c.req.param("id")));
+  if (!profile) return c.html(<NotFoundPage buildingName="Providencia 2682" />, 404);
+  const p = profile.payee;
+  return payeeForm(c, p.id, {
+    nombre: p.name,
+    etiqueta: p.publicLabel === p.name ? "" : p.publicLabel,
+    telefono: p.phone ? formatPhone(p.phone) : "",
+    whatsapp: p.whatsapp ? "1" : "",
+    correo: p.email ?? "",
+    servicios: p.services ?? "",
+  });
+});
+
+const savePayeeForm = async (c: Context<AppEnv>, id: number | null) => {
+  const { form } = await formOf(c);
+  try {
+    const saved = await savePayee(c.env.DB, c.get("viewer"), id, validatePayee(form));
+    return c.redirect(`/app/directorio/${saved}?ok=${encodeURIComponent("Guardado.")}`, 303);
+  } catch (e) {
+    if (!(e instanceof FormError)) throw e;
+    return payeeForm(c, id, form, e.message);
+  }
+};
+app.post("/app/directorio/nuevo", directoryEditor, (c) => savePayeeForm(c, null));
+app.post("/app/directorio/:id{[0-9]+}/editar", directoryEditor, (c) => savePayeeForm(c, Number(c.req.param("id"))));
 
 // --------------------------------------------------------- superadmin
 
