@@ -45,6 +45,8 @@ import { STYLES } from "./views/styles";
 import { CLIENT_JS } from "./views/client";
 import { GastoPage, InicioPage, PagoDetailPage, PagoPage, PaymentPreviewFragment, type PaymentDetail } from "./views/record";
 import { CuotasConfirmPage, CuotasPage } from "./views/fees";
+import { PosterPage } from "./views/poster";
+import { QR_SVG } from "./views/qr";
 import { EntregaPage, SuplentesPage } from "./views/handover";
 import { RecurrenteFormPage, RecurrentesPage } from "./views/recurring";
 import { DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
@@ -76,6 +78,8 @@ app.use("*", async (c, next) => {
 
 app.get("/robots.txt", (c) => c.text("User-agent: *\nDisallow: /\n"));
 app.get("/health", (c) => c.json({ ok: true }));
+app.get("/cartel", (c) => c.html(<PosterPage buildingName="Providencia 2682" host="providencia2682.fyi" />));
+app.get("/qr.svg", (c) => c.body(QR_SVG, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" }));
 app.get("/registro.js", (c) => {
   c.header("Cache-Control", "public, max-age=3600");
   return c.body(CLIENT_JS, 200, { "Content-Type": "text/javascript; charset=utf-8" });
