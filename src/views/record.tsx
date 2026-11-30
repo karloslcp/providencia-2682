@@ -348,9 +348,12 @@ export const VoidForm: FC<{ action: string; what: string }> = ({ action, what })
     <summary style="color:var(--warn)">Anular {what}</summary>
     <form method="post" action={action} class="stack" style="margin-top:12px">
       <label class="field">
-        ¿Por qué se anula? <span class="small muted" style="font-weight:400">(queda en el historial)</span>
-        <input name="motivo" required minlength={5} placeholder="Se registró dos veces, monto equivocado…" />
+        ¿Por qué se anula? <span class="small muted" style="font-weight:400">(todos los vecinos lo verán)</span>
+        <input name="motivo" required minlength={5} maxlength={280} placeholder="Se registró dos veces, monto equivocado…" />
       </label>
+      <p class="small muted" style="margin:0">
+        No se borra: queda tachado en la lista, sin contar en los totales, y aparece en “Cambios del mes”.
+      </p>
       <button class="secondary" type="submit" style="border-color:var(--warn);color:var(--warn)">
         Anular {what}
       </button>

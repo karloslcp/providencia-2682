@@ -47,7 +47,7 @@ import { GastoPage, InicioPage, PagoDetailPage, PagoPage, PaymentPreviewFragment
 import { CuotasConfirmPage, CuotasPage } from "./views/fees";
 import { EntregaPage, SuplentesPage } from "./views/handover";
 import { RecurrenteFormPage, RecurrentesPage } from "./views/recurring";
-import { BitacoraPage, DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
+import { DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
 import { apartmentRows, deptoModel, gastosModel, pickPeriod, previewPayment, resumenModel } from "./views/model";
 
 export interface Env {
@@ -122,10 +122,8 @@ app.get("/gastos", async (c) => {
   return c.html(<GastosPage data={data} today={t} host="" m={m} />);
 });
 
-app.get("/bitacora", async (c) => {
-  const data = await loadPublicData(c.env.DB);
-  return c.html(<BitacoraPage data={data} today={today(c.env)} host="" />);
-});
+// The Bitácora was removed; old links and QR codes land on the summary.
+app.get("/bitacora", (c) => c.redirect("/", 301));
 
 // ----------------------------------------------------------- logged in
 
@@ -214,10 +212,7 @@ app.get("/app/gastos/:id{[0-9]+}", async (c) => {
   );
 });
 
-app.get("/app/bitacora", async (c) => {
-  const data = await loadPublicData(c.env.DB);
-  return c.html(<BitacoraPage data={data} viewer={c.get("viewer")} today={today(c.env)} host="" />);
-});
+app.get("/app/bitacora", (c) => c.redirect("/app/", 301));
 
 app.get("/app/personal", async (c) => {
   const t = today(c.env);
