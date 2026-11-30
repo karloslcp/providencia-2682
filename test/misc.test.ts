@@ -3,7 +3,7 @@ import { benefits, vacationDays } from "../src/domain/benefits";
 import { addMonths, completedYears, lastDay, todayIn } from "../src/domain/dates";
 import { formatCents, parseCents } from "../src/domain/money";
 import { nextDue, reminderState, skipReason } from "../src/domain/recurring";
-import { canChangeRecord, canRecord, effectiveRole, type Substitute } from "../src/domain/roles";
+import { canChangeRecord, canRecord, effectiveRole, rightsSince, type Substitute } from "../src/domain/roles";
 
 describe("dates", () => {
   it("a month's charge is due on its last day", () => {
@@ -126,18 +126,43 @@ describe("skipReason", () => {
 });
 
 describe("records stay as their author left them", () => {
-  const admin = { email: "nuevo@example.com", role: "administracion" as const, handoverPending: false };
+  // Their current term started on Nov 29 at 22:09 UTC.
+  const admin = { email: "nuevo@example.com", role: "administracion" as const, handoverPending: false, rightsSince: "2026-11-29T22:09:52.799Z" };
+  const mine = (createdAt: string) => ({ recordedBy: "Nuevo@Example.com", createdAt });
 
-  it("the person who recorded it can still change it while they can record", () => {
-    expect(canChangeRecord(admin, "Nuevo@Example.com")).toBe(true);
-    expect(canChangeRecord({ ...admin, handoverPending: true }, "nuevo@example.com")).toBe(false);
+  it("the author can change what they recorded during the term they're in", () => {
+    expect(canChangeRecord(admin, mine("2026-11-30T15:00:00.000Z"))).toBe(true);
+    expect(canChangeRecord({ ...admin, handoverPending: true }, mine("2026-11-30T15:00:00.000Z"))).toBe(false);
+  });
+
+  it("not what they recorded in an earlier term or substitution, even when they're back", () => {
+    expect(canChangeRecord(admin, mine("2026-11-29T22:00:00.000Z"))).toBe(false);
+    expect(canChangeRecord({ ...admin, rightsSince: null }, mine("2026-11-30T15:00:00.000Z"))).toBe(false);
   });
 
   it("nobody else can: not the next admin, not a substitute; only a Superadmin", () => {
-    expect(canChangeRecord(admin, "anterior@example.com")).toBe(false);
-    expect(canChangeRecord(admin, "import")).toBe(false);
-    expect(canChangeRecord({ ...admin, role: "vecino" }, "nuevo@example.com")).toBe(false);
-    expect(canChangeRecord({ ...admin, role: "superadmin" }, "anterior@example.com")).toBe(true);
-    expect(canChangeRecord({ ...admin, role: "superadmin" }, "import")).toBe(true);
+    const old = { recordedBy: "anterior@example.com", createdAt: "2026-11-30T15:00:00.000Z" };
+    expect(canChangeRecord(admin, old)).toBe(false);
+    expect(canChangeRecord(admin, { recordedBy: "import", createdAt: "2026-11-28T00:00:00.000Z" })).toBe(false);
+    expect(canChangeRecord({ ...admin, role: "vecino" }, mine("2026-11-30T15:00:00.000Z"))).toBe(false);
+    expect(canChangeRecord({ ...admin, role: "superadmin", rightsSince: null }, old)).toBe(true);
+  });
+
+  it("knows when their current rights began", () => {
+    const term = { userEmail: "nuevo@example.com", startedAt: "2026-11-29T22:09:52.799Z" };
+    expect(rightsSince("nuevo@example.com", term, [], "2026-11-30", "America/Mexico_City")).toBe(term.startedAt);
+    const subs = [
+      { userEmail: "vecina@example.com", startsOn: "2026-11-01", endsOn: "2026-11-10", revokedAt: null },
+      { userEmail: "vecina@example.com", startsOn: "2026-11-30", endsOn: null, revokedAt: null },
+    ];
+    // The substitution covering today, from midnight in Guadalajara (06:00 UTC).
+    expect(rightsSince("vecina@example.com", term, subs, "2026-11-30", "America/Mexico_City")).toBe("2026-11-30T06:00:00.000Z");
+    expect(rightsSince("vecina@example.com", term, subs, "2026-11-20", "America/Mexico_City")).toBeNull();
+    // Revoked and granted again the same day: only what she records from the new grant on.
+    const again = [
+      { userEmail: "vecina@example.com", startsOn: "2026-11-30", endsOn: null, revokedAt: "2026-11-30T19:00:00.000Z", grantedAt: "2026-11-30T15:00:00.000Z" },
+      { userEmail: "vecina@example.com", startsOn: "2026-11-30", endsOn: null, revokedAt: null, grantedAt: "2026-11-30T19:30:00.000Z" },
+    ];
+    expect(rightsSince("vecina@example.com", term, again, "2026-11-30", "America/Mexico_City")).toBe("2026-11-30T19:30:00.000Z");
   });
 });

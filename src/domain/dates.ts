@@ -95,3 +95,29 @@ export function completedYears(from: IsoDate, on: IsoDate): number {
   const years = Number(on.slice(0, 4)) - Number(from.slice(0, 4));
   return on.slice(5) >= from.slice(5) ? years : years - 1;
 }
+
+/** The instant a local calendar day begins in a time zone, as an ISO timestamp in UTC. */
+export function startOfDayIn(timeZone: string, day: IsoDate): string {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const midnightUtc = Date.UTC(y, m - 1, d);
+  const offsetAt = (t: number) => {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })
+        .formatToParts(new Date(t))
+        .map((p) => [p.type, p.value]),
+    );
+    return Date.UTC(+parts.year!, +parts.month! - 1, +parts.day!, +parts.hour!, +parts.minute!, +parts.second!) - t;
+  };
+  let t = midnightUtc - offsetAt(midnightUtc);
+  t = midnightUtc - offsetAt(t); // again, in case the offset changes that day
+  return new Date(t).toISOString();
+}
