@@ -33,7 +33,7 @@ a{color:var(--brand)}a:hover{color:var(--brand-dark)}
 .top .sub{margin:4px 0 0;font-size:.9rem;color:var(--on-brand)}
 .pill-admin{display:inline-block;margin-top:10px;padding:4px 12px;border-radius:999px;background:var(--brand-dark);font-size:.83rem}
 nav.tabs{display:flex;gap:4px;margin-top:20px}
-nav.tabs a{flex:1;text-align:center;padding:12px 0;font-size:.9rem;color:#fff;text-decoration:none;border-radius:10px 10px 0 0}
+nav.tabs a{flex:1;text-align:center;padding:12px 0;font-size:1rem;color:#fff;text-decoration:none;border-radius:10px 10px 0 0}
 nav.tabs a[aria-current=page]{background:var(--ground);color:var(--brand);font-weight:700}
 .back{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--on-brand);font-size:.9rem;text-decoration:none}
 .top.detail .wrap{padding:16px 20px 20px}
@@ -118,6 +118,9 @@ label.choice{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 1
 label.choice:has(input:checked){border:2px solid var(--brand);background:var(--brand-tint)}
 label.choice.wrap{white-space:normal;min-height:56px;padding:8px 12px;width:100%;box-sizing:border-box}
 [hidden]{display:none!important}
+li.is-voided{opacity:.8}
+li.is-voided a,li.is-voided span[style*="font-weight:600"],li.is-voided .meta{text-decoration:line-through}
+.void-note{font-size:.85rem;color:var(--warn);font-weight:600}
 .session a.attention{background:#FCEBDD;color:#9A3A00;border-radius:6px;padding:2px 8px;text-decoration:none;font-weight:700}
 .bill label.choice{font-size:.85rem;padding:0 8px;gap:6px;min-height:48px}
 .block{display:block;font-weight:400}

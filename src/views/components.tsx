@@ -5,7 +5,7 @@ import type { Period } from "../domain/dates";
 import { monthLower, monthTitle, dayShortYear } from "./format";
 import type { Viewer } from "../db/session";
 
-export type Tab = "resumen" | "deptos" | "gastos" | "bitacora" | "personal" | "usuarios" | "inicio" | "entrega";
+export type Tab = "resumen" | "deptos" | "gastos" | "personal" | "usuarios" | "inicio" | "entrega";
 
 const ROLE_NAMES = { publico: "Público", vecino: "Vecino", administracion: "Administración", superadmin: "Superadmin" } as const;
 
@@ -53,7 +53,6 @@ export const Layout: FC<{
     ["resumen", `${base}/`, "Resumen"],
     ["deptos", `${base}/deptos`, "Deptos"],
     ["gastos", `${base}/gastos`, "Gastos"],
-    ["bitacora", `${base}/bitacora`, "Bitácora"],
   ];
   return (
     <html lang="es">
