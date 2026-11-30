@@ -127,6 +127,9 @@ export const InicioPage: FC<{
           <a class="btn" href="/app/recurrentes">
             Pagos recurrentes
           </a>
+          <a class="btn" href="/cartel">
+            Cartel con QR
+          </a>
           {(viewer.holdsTerm || viewer.role === "superadmin") && (
             <>
               <a class="btn" href="/app/suplentes">
