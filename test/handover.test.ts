@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   differenceCents,
-  estimateCustody,
   nextStatus,
   termEndNotice,
   type Handover,
@@ -12,8 +11,7 @@ const base: Handover = {
   fromUserEmail: "saliente@example.com",
   toUserEmail: "entrante@example.com",
   expectedFundsCents: 1_088_880,
-  cashCents: 800_000,
-  transferCents: 288_880,
+  amountCents: 1_088_880,
   differenceNote: null,
 };
 
@@ -25,7 +23,7 @@ describe("handover", () => {
   });
 
   it("can't be sent with a difference unless it is explained", () => {
-    const short = { ...base, cashCents: 790_000 };
+    const short = { ...base, amountCents: 1_078_880 };
     expect(differenceCents(short)).toBe(-10_000);
     expect(() => nextStatus(short, { kind: "send", by: "saliente@example.com" }, "administracion")).toThrow(/diferencia/);
     const explained = { ...short, differenceNote: "Faltan $100 del garrafón que pagué en efectivo sin recibo" };
@@ -77,25 +75,5 @@ describe("termEndNotice", () => {
 
   it("no month set, no notice", () => {
     expect(termEndNotice(null, "2025-11-01", "2026-11-28")).toBeNull();
-  });
-});
-
-describe("estimateCustody", () => {
-  it("starts from what was received and follows cash and transfers", () => {
-    const term = { startedAt: "2026-12-01T18:00:00Z", receivedCashCents: 800_000, receivedTransferCents: 288_880 };
-    const c = estimateCustody(
-      term,
-      [
-        { createdAt: "2026-11-30T12:00:00Z", amountCents: 100_000, method: "cash" }, // previous term
-        { createdAt: "2026-12-02T12:00:00Z", amountCents: 100_000, method: "cash" },
-        { createdAt: "2026-12-03T12:00:00Z", amountCents: 79_000, method: "transfer" },
-      ],
-      [
-        { createdAt: "2026-12-04T12:00:00Z", amountCents: 120_000, method: "cash" },
-        { createdAt: "2026-12-10T12:00:00Z", amountCents: 242_300, method: "transfer" },
-        { createdAt: "2026-12-11T12:00:00Z", amountCents: 11_000, method: null },
-      ],
-    );
-    expect(c).toEqual({ cashCents: 780_000, transferCents: 125_580, unknownCents: -11_000 });
   });
 });

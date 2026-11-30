@@ -25,10 +25,10 @@ describe("validatePayment", () => {
 
 describe("validateExpense", () => {
   const ectx = { categoryIds: [1, 3], payeeIds: [5], today: "2026-12-02", earliest: "2025-06-01" };
-  const base = { fecha: "2026-12-02", categoria: "1", beneficiario: "5", descripcion: "Salario semanal", monto: "1,200", metodo: "cash" };
+  const base = { fecha: "2026-12-02", categoria: "1", beneficiario: "5", descripcion: "Pago semanal", monto: "1,200", metodo: "cash" };
 
   it("an existing payee", () => {
-    expect(validateExpense(base, ectx)).toMatchObject({ payee: { id: 5 }, amountCents: 120_000, publicDescription: "Salario semanal" });
+    expect(validateExpense(base, ectx)).toMatchObject({ payee: { id: 5 }, amountCents: 120_000, publicDescription: "Pago semanal" });
   });
 
   it("a new business shows its own name; a new person shows the label given", () => {

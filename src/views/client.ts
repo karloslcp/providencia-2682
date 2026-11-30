@@ -26,23 +26,69 @@ export const CLIENT_JS = `
 
   var gasto = document.getElementById("gasto");
   if (gasto) {
-    var nuevo = document.getElementById("nuevo-beneficiario");
     var publica = document.getElementById("vista-publica");
+    var step = document.getElementById("pagado-a");
+    var payees = Array.prototype.slice.call(step.querySelectorAll("label.payee"));
+    var hint = step.querySelector(".payee-hint");
+    var none = step.querySelector(".payee-none");
+    var all = step.querySelector(".payee-all");
+    var nuevo = step.querySelector("details.new-payee");
+    var nuevoRadio = step.querySelector('input[value="nuevo"]');
+    step.querySelector(".new-payee-check").hidden = true;
+    var showAll = false;
+    var lastAuto = "";
+    var checked = function (name) { var r = gasto.querySelector('input[name="' + name + '"]:checked'); return r ? r.value : ""; };
+
+    // Who to offer: people paid under this category, unless "Ver a todos".
+    var filter = function () {
+      var cat = checked("categoria");
+      var chosen = checked("beneficiario");
+      step.disabled = !cat;
+      hint.hidden = !!cat;
+      var shown = 0;
+      var hiddenCount = 0;
+      payees.forEach(function (l) {
+        var inCat = cat && (l.dataset.cats || "").split(",").indexOf(cat) !== -1;
+        var visible = !!cat && !nuevo.open && (showAll || inCat || l.querySelector("input").value === chosen);
+        l.hidden = !visible;
+        if (visible) shown++;
+        else if (cat && !nuevo.open) hiddenCount++;
+      });
+      nuevo.hidden = !cat;
+      none.hidden = !cat || nuevo.open || shown > 0;
+      all.hidden = !cat || nuevo.open || hiddenCount === 0;
+      all.textContent = shown === 0 ? "Elegir de la lista completa" : "Ver a todos (" + (shown + hiddenCount) + ")";
+    };
+
     var render = function () {
-      var sel = gasto.beneficiario;
-      var opt = sel.options[sel.selectedIndex];
-      var esNuevo = sel.value === "nuevo";
-      nuevo.hidden = !esNuevo;
-      var label = esNuevo ? (gasto.nuevo_etiqueta.value || gasto.nuevo_nombre.value) : (opt && opt.dataset.label) || "";
+      var esNuevo = nuevo.open;
+      var sel = gasto.querySelector('input[name="beneficiario"]:checked');
+      var label = esNuevo ? (gasto.nuevo_etiqueta.value || gasto.nuevo_nombre.value) : (sel && sel.parentNode.dataset.label) || "";
       var desc = gasto.descripcion.value.trim();
       publica.textContent = label ? (desc && desc !== label ? label + " – " + desc : label) : "—";
     };
-    ["beneficiario", "descripcion", "nuevo_nombre", "nuevo_etiqueta"].forEach(function (n) {
-      gasto[n].addEventListener("input", render);
-      gasto[n].addEventListener("change", render);
-    });
-    render();
 
+    gasto.addEventListener("change", function (e) {
+      var t = e.target;
+      if (t.name === "categoria") { showAll = false; filter(); }
+      if (t.name === "beneficiario" && t.value !== "nuevo") {
+        // Suggest what they were paid for last time, unless the admin already wrote something.
+        var d = t.parentNode.dataset.desc || "";
+        if (d && (!gasto.descripcion.value || gasto.descripcion.value === lastAuto)) { gasto.descripcion.value = d; lastAuto = d; }
+      }
+      render();
+    });
+    gasto.addEventListener("input", render);
+    all.addEventListener("click", function () { showAll = true; filter(); });
+    nuevo.addEventListener("toggle", function () {
+      if (nuevo.open) { nuevoRadio.checked = true; gasto.nuevo_nombre.focus(); }
+      else if (nuevoRadio.checked) nuevoRadio.checked = false;
+      gasto.nuevo_nombre.required = nuevo.open;
+      filter();
+      render();
+    });
+    filter();
+    render();
   }
 
   // Shrink photos before upload, on every receipt field.
@@ -62,17 +108,62 @@ export const CLIENT_JS = `
       }, function () { resolve(file); });
     });
   };
-  Array.prototype.forEach.call(document.querySelectorAll('input[type="file"]'), function (input) {
-    var info = input.form && input.form.querySelector(".archivos-info");
-    input.addEventListener("change", function () {
-      var files = Array.prototype.slice.call(input.files);
-      if (!files.length || !window.DataTransfer) return;
-      if (info) info.textContent = "Preparando " + files.length + " archivo(s)…";
-      Promise.all(files.map(shrink)).then(function (out) {
-        var dt = new DataTransfer();
-        out.forEach(function (f) { dt.items.add(f); });
-        input.files = dt.files;
-        if (info) info.textContent = out.map(function (f) { return f.name + " (" + Math.max(1, Math.round(f.size / 1000)) + " KB)"; }).join(", ");
+  // Receipts: "Tomar foto" and "Elegir archivo" add to one list, with previews.
+  Array.prototype.forEach.call(document.querySelectorAll("[data-receipts]"), function (box) {
+    var out = box.querySelector("[data-receipts-out]");
+    var list = box.querySelector(".receipt-list");
+    var picks = box.querySelectorAll("[data-pick]");
+    var ok = true;
+    try { new DataTransfer(); } catch (e) { ok = false; }
+    if (!ok) return; // Old browser: the two inputs submit as they are.
+    var files = [];
+    out.name = "archivos";
+    var render = function () {
+      var dt = new DataTransfer();
+      files.forEach(function (f) { dt.items.add(f); });
+      out.files = dt.files;
+      list.innerHTML = "";
+      files.forEach(function (f, i) {
+        var li = document.createElement("li");
+        var preview;
+        if (/^image\\//.test(f.type)) {
+          preview = document.createElement("img");
+          preview.src = URL.createObjectURL(f);
+          preview.alt = "";
+        } else {
+          preview = document.createElement("div");
+          preview.className = "doc";
+          preview.textContent = "PDF";
+        }
+        var name = document.createElement("div");
+        name.className = "name";
+        name.textContent = f.name + " · " + Math.max(1, Math.round(f.size / 1000)) + " KB";
+        var rm = document.createElement("button");
+        rm.type = "button";
+        rm.textContent = "×";
+        rm.setAttribute("aria-label", "Quitar " + f.name);
+        rm.addEventListener("click", function () { files.splice(i, 1); render(); });
+        li.appendChild(preview);
+        li.appendChild(name);
+        li.appendChild(rm);
+        list.appendChild(li);
+      });
+    };
+    Array.prototype.forEach.call(picks, function (input) {
+      input.removeAttribute("name");
+      input.addEventListener("change", function () {
+        var picked = Array.prototype.slice.call(input.files);
+        input.value = "";
+        if (!picked.length) return;
+        Promise.all(picked.map(shrink)).then(function (shrunk) {
+          shrunk.forEach(function (f) {
+            // Every camera photo is "image.jpg": number them so they're told apart.
+            if (/^image\\.jpe?g$/i.test(f.name)) f = new File([f], "foto-" + (files.length + 1) + ".jpg", { type: f.type });
+            files.push(f);
+          });
+          files = files.slice(0, 5);
+          render();
+        });
       });
     });
   });
@@ -86,23 +177,29 @@ export const CLIENT_JS = `
     toggle();
   }
 
-  // Handover: how what's handed over compares to the records, while typing.
-  var entrega = document.getElementById("entrega");
-  if (entrega) {
-    var expected = Number(document.getElementById("entrega-esperado").getAttribute("data-cents"));
-    var dif = document.getElementById("entrega-dif");
+  // Traspaso: how the amount compares to the records, while typing.
+  var traspaso = document.getElementById("traspaso");
+  if (traspaso) {
+    var expected = Number(document.getElementById("traspaso-esperado").getAttribute("data-cents"));
+    var dif = document.getElementById("traspaso-dif");
     var cents = function (v) { var n = Number(String(v || "").replace(/[$,\\s]/g, "")); return isFinite(n) ? Math.round(n * 100) : NaN; };
     var money = function (c) { return (c / 100).toLocaleString("es-MX", { style: "currency", currency: "MXN" }); };
     var update = function () {
-      var total = cents(entrega.efectivo.value) + cents(entrega.transferencia.value);
-      if (isNaN(total)) { dif.textContent = ""; return; }
-      var d = total - expected;
-      dif.textContent = "Total: " + money(total) + (d === 0 ? " · coincide con los registros" : d < 0 ? " · faltan " + money(-d) : " · sobran " + money(d));
+      var d = cents(traspaso.monto.value) - expected;
+      if (isNaN(d)) { dif.textContent = ""; return; }
+      dif.textContent = d === 0 ? "Coincide con los registros" : d < 0 ? "Faltan " + money(-d) + " respecto a los registros" : "Sobran " + money(d) + " respecto a los registros";
       dif.style.color = d === 0 ? "var(--ok)" : "var(--warn)";
     };
-    entrega.efectivo.addEventListener("input", update);
-    entrega.transferencia.addEventListener("input", update);
+    traspaso.monto.addEventListener("input", update);
     update();
   }
+
+  // Por pagar: one bill open at a time (for browsers without <details name>).
+  Array.prototype.forEach.call(document.querySelectorAll("details.bill"), function (d) {
+    d.addEventListener("toggle", function () {
+      if (!d.open) return;
+      Array.prototype.forEach.call(document.querySelectorAll("details.bill[open]"), function (o) { if (o !== d) o.open = false; });
+    });
+  });
 })();
 `;
