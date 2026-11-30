@@ -24,6 +24,7 @@ const MoreOptions: FC<{ viewer: Viewer }> = ({ viewer }) => {
   const items: { href: string; icon: IconName; title: string; desc: string }[] = [
     { href: "/app/cuotas", icon: "coins", title: "Cuotas", desc: "Cuánto paga cada departamento" },
     { href: "/app/recurrentes", icon: "repeat", title: "Pagos recurrentes", desc: "Agua, luz y pago semanal" },
+    { href: "/app/directorio", icon: "book", title: "Directorio", desc: "A quién llamar y qué ha hecho" },
     ...(runsTerm
       ? [
           { href: "/app/suplentes", icon: "people" as IconName, title: "Suplentes", desc: "Alguien que te cubra unos días" },
