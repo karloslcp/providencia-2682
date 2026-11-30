@@ -43,6 +43,12 @@ const icon = {
     </>
   ),
   chevron: <path d="M6 3.5L10.5 8 6 12.5" />,
+  eye: (
+    <>
+      <path d="M1.2 8S3.6 3.5 8 3.5 14.8 8 14.8 8 12.4 12.5 8 12.5 1.2 8 1.2 8z" />
+      <circle cx="8" cy="8" r="2.2" />
+    </>
+  ),
   coins: (
     <>
       <ellipse cx="8" cy="4.5" rx="5" ry="2" />
@@ -105,6 +111,17 @@ const icon = {
 
 export type IconName = keyof typeof icon;
 
+/**
+ * Marks an expense with receipts. In public it's locked ("Con comprobante");
+ * logged in, it invites a tap ("Ver comprobante"), since the row opens the expense.
+ */
+export const ReceiptBadge: FC<{ open: boolean }> = ({ open }) => (
+  <span class={open ? "receipt-badge open" : "receipt-badge"}>
+    <Icon name={open ? "eye" : "lock"} size={14} />
+    {open ? "Ver comprobante" : "Con comprobante"}
+  </span>
+);
+
 export const Icon: FC<{ name: IconName; size?: number }> = ({ name, size = 16 }) => (
   <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     {icon[name]}
@@ -141,6 +158,20 @@ export const Layout: FC<{
       </head>
       <body>
         <a class="skip" href="#contenido">Ir al contenido</a>
+        {!viewer && (
+          // Logged out: show what logging in opens up, so neighbours ask for access.
+          <div class="session">
+            <div class="wrap">
+              <span>¿Eres vecino?</span>
+              <span class="session-links">
+                <a href="/directorio" aria-current={tab === "directorio" ? "page" : undefined}>
+                  <Icon name="lock" size={13} /> Directorio
+                </a>
+                <a href="/app/">Entrar</a>
+              </span>
+            </div>
+          </div>
+        )}
         {viewer && (
           <div class="session">
             <div class="wrap">

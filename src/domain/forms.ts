@@ -54,6 +54,7 @@ export function validatePayment(form: Record<string, string>, ctx: { apartmentId
     paidOn: date(form.fecha, ctx.today, ctx.earliest),
     amountCents: amount(form.monto, "el monto"),
     method: method(form.metodo),
+    // No longer asked for; older payments may still have one.
     reference: text(form.referencia, 80) || null,
     note: text(form.nota, 280) || null,
   };

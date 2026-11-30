@@ -67,6 +67,7 @@ export interface PayeeJob {
   description: string;
   amountCents: number;
   voided: boolean;
+  hasReceipt: boolean;
 }
 
 export interface PayeeProfile {
@@ -87,7 +88,8 @@ export async function loadPayeeProfile(db: D1Database, id: number): Promise<Paye
     db.prepare("SELECT * FROM payees WHERE id = ?").bind(id),
     db
       .prepare(
-        `SELECT e.id, e.spent_on, c.name AS category, e.public_description, e.amount_cents, e.voided_at
+        `SELECT e.id, e.spent_on, c.name AS category, e.public_description, e.amount_cents, e.voided_at,
+                EXISTS (SELECT 1 FROM attachments a WHERE a.expense_id = e.id) AS has_receipt
            FROM expenses e JOIN expense_categories c ON c.id = e.category_id
           WHERE e.payee_id = ? ORDER BY e.spent_on DESC, e.id DESC`,
       )
@@ -104,6 +106,7 @@ export async function loadPayeeProfile(db: D1Database, id: number): Promise<Paye
     description: String(j.public_description),
     amountCents: Number(j.amount_cents),
     voided: j.voided_at !== null,
+    hasReceipt: Boolean(j.has_receipt),
   }));
   const live = list.filter((j) => !j.voided);
   const counts = new Map<string, number>();
