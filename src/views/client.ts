@@ -221,5 +221,23 @@ export const CLIENT_JS = `
       tile.parentNode.replaceChild(holder, tile);
     });
   }
+
+  // Directorio: filter while typing (names, trades, categories).
+  var buscar = document.getElementById("buscar");
+  if (buscar) {
+    var rows = Array.prototype.slice.call(document.querySelectorAll("#directorio > li"));
+    var empty = document.getElementById("sin-resultados");
+    var plain = function (s) { return s.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, ""); };
+    buscar.addEventListener("input", function () {
+      var q = plain(buscar.value.trim());
+      var shown = 0;
+      rows.forEach(function (li) {
+        var hit = !q || plain(li.getAttribute("data-search")).indexOf(q) !== -1;
+        li.hidden = !hit;
+        if (hit) shown++;
+      });
+      empty.hidden = shown > 0;
+    });
+  }
 })();
 `;

@@ -86,7 +86,7 @@ export const ExpensePage: FC<{
             <dt>Categoría</dt>
             <dd>{e.category}</dd>
             <dt>Pagado a</dt>
-            <dd>{info?.payeeName ?? "—"}</dd>
+            <dd>{info ? <a href={`/app/directorio/${info.payeeId}`}>{info.payeeName} ›</a> : "—"}</dd>
             {info?.internalNote && (
               <>
                 <dt>Nota</dt>

@@ -1,3 +1,4 @@
+import { normalizePhone } from "./contact";
 import { addMonthsToPeriod, assertIsoDate, assertPeriod, type IsoDate, type Period } from "./dates";
 import type { FeeChange } from "./fees";
 import { parseCents, type Cents } from "./money";
@@ -323,4 +324,40 @@ export function validateSubstitute(form: Record<string, string>, ctx: { candidat
     if (endsOn < startsOn) throw new FormError("La fecha de fin debe ser después del inicio.");
   }
   return { userEmail, startsOn, endsOn, reason: reasonText(form.motivo, "el motivo") };
+}
+
+// ------------------------------------------------------------ directory
+
+export interface PayeeInput {
+  name: string;
+  publicLabel: string;
+  phone: string | null;
+  whatsapp: boolean;
+  email: string | null;
+  services: string | null;
+}
+
+export function validatePayee(form: Record<string, string>): PayeeInput {
+  const name = text(form.nombre, 80);
+  if (name.length < 2) throw new FormError("Escribe el nombre.");
+  const publicLabel = text(form.etiqueta, 60) || name;
+  let phone: string | null = null;
+  if ((form.telefono ?? "").trim()) {
+    try {
+      phone = normalizePhone(form.telefono!);
+    } catch (e) {
+      throw new FormError((e as Error).message);
+    }
+  }
+  const email = (form.correo ?? "").trim().toLowerCase() || null;
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new FormError("Revisa el correo.");
+  // Keep the admin's line breaks: one service per line reads well as a list.
+  const services =
+    (form.servicios ?? "")
+      .split(/\r?\n/)
+      .map((l) => l.trim().replace(/\s+/g, " "))
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 500) || null;
+  return { name, publicLabel, phone, whatsapp: !!phone && form.whatsapp === "1", email, services };
 }
