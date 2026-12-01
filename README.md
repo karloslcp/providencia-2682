@@ -3,19 +3,35 @@
 Maintenance fees and expenses for a 10-apartment building, replacing a Google Sheet.
 
 - **Public site, no login:** monthly report, each apartment's status and payment history (by apartment number), and the expense list with public labels.
-- **Logged in:** tenants' and payees' names, private receipts, the employee page, and, for whoever administers the building this year, forms to record payments and expenses.
+- **Logged in:** tenants' and payees' names, private receipts, the Directorio, the Personal page, the building's funds, and, for whoever administers the building this year, the screens to record payments and expenses, pay recurring bills, change fees and hand over the role.
 
-Everything runs on Cloudflare's free plan: one Worker (TypeScript + [Hono](https://hono.dev)) serves the pages and the API, D1 (SQLite) stores the data, R2 stores receipts, and Cloudflare Access handles login.
+Everything runs on Cloudflare's free plan: one Worker (TypeScript + [Hono](https://hono.dev)) serves the pages, D1 (SQLite) stores the data, R2 stores receipts and nightly backups, and Cloudflare Access handles login.
+
+## Documentation
+
+For a technical overview, start with [architecture](docs/architecture.md).
+
+| Document | What |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | The pieces on Cloudflare, how a request flows, sign-in, privacy, roles, code layout and conventions |
+| [docs/data-model.md](docs/data-model.md) | The database: tables, what's public and private, invariants, migrations |
+| [docs/business-rules.md](docs/business-rules.md) | Fees, how payments are applied, the monthly report, recurring bills, the handover, who can change a record |
+| [docs/deploy.md](docs/deploy.md) | Setting up Cloudflare by hand, and updating the live site |
+| [docs/backups.md](docs/backups.md) | Nightly backups and how to restore |
+| [docs/import.md](docs/import.md) | The one-time import from the Google Sheet |
 
 ## Repository layout
 
 | Path | What |
 | --- | --- |
-| `src/domain/` | Pure business rules: fees, applying payments, statuses, the monthly report, recurring expenses, labour benefits. No I/O, fully unit-tested |
-| `src/index.ts` | The Worker: routes, the monthly cron |
+| `src/index.tsx` | The Worker: routes, middleware, the daily cron |
+| `src/domain/` | Pure business rules: no I/O, fully unit-tested |
+| `src/db/` | D1 queries; every write is also logged in `audit_log` |
+| `src/views/` | Server-rendered pages (`hono/jsx`), styles and the small client script |
+| `src/auth/` | Cloudflare Access token verification |
 | `migrations/` | D1 schema, applied with `wrangler d1 migrations apply` |
+| `scripts/` | The one-time Sheet import |
 | `test/` | Vitest unit tests |
-| `docs/` | Design notes and the deployment guide |
 
 ## Local development
 
