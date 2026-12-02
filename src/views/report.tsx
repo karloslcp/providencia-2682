@@ -44,11 +44,6 @@ body{margin:0;font-family:"Atkinson Hyperlegible Next",system-ui,sans-serif;colo
 header.top{display:flex;gap:14px;align-items:center;border-bottom:3px solid #0E5A60;padding-bottom:14px}
 header.top > svg{width:52px;height:52px;flex:none}
 header.top .title{flex:1}
-.online{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;color:inherit;text-decoration:none}
-.online .qr{width:96px;height:96px}
-.online .qr svg{width:100%;height:100%;display:block}
-.online .url{font-weight:700;font-size:14px;color:#0E5A60}
-.online .hint{font-size:11px;color:#57534c;max-width:130px;line-height:1.25}
 header.top .building{margin:0;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:#57534c;font-weight:700}
 h1{margin:2px 0 0;font-size:26px;color:#0E5A60}
 .asof{margin:2px 0 0;color:#57534c;font-size:14px}
@@ -72,10 +67,15 @@ tr.total td{font-weight:700;border-bottom:0;border-top:2px solid #1d1b18}
 .small{font-size:13px}
 ul.changes{margin:0;padding-left:18px}
 ul.changes li{margin:4px 0}
-footer{margin-top:24px;padding-top:10px;border-top:1px solid #ebe6dc;color:#57534c;font-size:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+footer{margin-top:24px;padding-top:14px;border-top:1px solid #ebe6dc;color:#57534c;font-size:13px;display:flex;gap:16px;align-items:center;break-inside:avoid}
+footer .qr{flex:none;width:96px;height:96px}
+footer .qr svg{width:100%;height:100%;display:block}
+footer p{margin:0 0 4px}
+footer .see{display:none}
+footer .url{font-size:18px;font-weight:700;color:#0E5A60;text-decoration:none}
 section.funds,tr,li{break-inside:avoid}
 h2{break-after:avoid}
-@media screen and (max-width:560px){.online{display:none}}
+@media screen and (max-width:560px){footer .qr,footer .scan{display:none}footer .see{display:inline}}
 @media print{
   body{background:#fff;font-size:13px}
   .toolbar{display:none}
@@ -139,13 +139,6 @@ export const ReportPage: FC<{
                 {m.nav.isCurrent ? `Mes en curso: cifras al ${dayLong(m.nav.asOf)}` : `Cierre al ${dayLong(m.nav.asOf)}`}
               </p>
             </div>
-            <a class="online" href={`https://${host}`}>
-              <span class="qr" role="img" aria-label={`Código QR que abre ${host}`}>
-                {raw(QR_SVG)}
-              </span>
-              <span class="url">{host}</span>
-              <span class="hint">Escanea con la cámara para ver los detalles en línea</span>
-            </a>
           </header>
 
           <section class="funds" aria-label="Fondos">
@@ -266,11 +259,22 @@ export const ReportPage: FC<{
           )}
 
           <footer>
-            <span>
-              Detalle, comprobantes y estado de cada depto en <strong>{host}</strong>. Para ver los comprobantes, pide tu acceso a la
-              administración.
+            <span class="qr" role="img" aria-label={`Código QR que abre ${host}`}>
+              {raw(QR_SVG)}
             </span>
-            <span>Generado el {dayLong(generatedOn)}</span>
+            <div>
+              <p>
+                <a class="url" href={`https://${host}`}>
+                  {host}
+                </a>
+              </p>
+              <p>
+                <span class="scan">Escanea el código con la cámara de tu celular para ver </span>
+                <span class="see">Ahí puedes ver </span>el detalle y el estado de cada depto. Para ver los comprobantes, pide tu acceso a la
+                administración.
+              </p>
+              <p class="small">Generado el {dayLong(generatedOn)}</p>
+            </div>
           </footer>
         </main>
       </body>
