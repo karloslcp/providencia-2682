@@ -60,9 +60,11 @@ export const ExpensePage: FC<{
   canRecord: boolean;
   /** An admin who can record, but not change this one (someone else recorded it). */
   locked?: boolean;
+  /** Can record: offer "Repetir este gasto" (it creates a recurring bill, it doesn't change this one). */
+  canRepeat?: boolean;
   ok?: string;
   error?: string;
-}> = ({ data, priv, viewer, e, canRecord: canRecordAny, locked, ok, error }) => {
+}> = ({ data, priv, viewer, e, canRecord: canRecordAny, locked, canRepeat, ok, error }) => {
   const info = priv.expenses.get(e.id);
   const voided = e.voidedOn !== undefined;
   const canRecord = canRecordAny && !voided;
@@ -101,6 +103,11 @@ export const ExpensePage: FC<{
           <p class="small muted" style="margin:0">
             En la página pública aparece como “{e.title}”.
           </p>
+          {canRepeat && !voided && info && info.recurringId === null && (
+            <a class="small repeat-link" href={`/app/recurrentes/nuevo?gasto=${e.id}`}>
+              <Icon name="repeat" size={16} /> Repetir este gasto
+            </a>
+          )}
         </section>
         <section class="stack" aria-labelledby="comprobantes">
           <h2 id="comprobantes">Comprobantes</h2>

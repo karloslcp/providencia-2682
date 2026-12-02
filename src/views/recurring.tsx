@@ -173,6 +173,11 @@ export const RecurrenteFormPage: FC<{
         <a href="/app/recurrentes">‹ Pagos recurrentes</a>
         <h2 style="font-size:1.6rem">{id ? "Editar pago recurrente" : "Nuevo pago recurrente"}</h2>
         <Flash error={error} />
+        {values.desde_gasto && (
+          <p class="notice" style="background:var(--info-bg);color:var(--info);margin:0">
+            Lleno con los datos del gasto. Revisa el monto y la fecha del próximo pago, y guarda.
+          </p>
+        )}
         <form method="post" action={id ? `/app/recurrentes/${id}` : "/app/recurrentes/nuevo"} class="stack">
           <label class="field">
             Nombre <span class="small muted" style="font-weight:400">(solo con sesión)</span>

@@ -15,6 +15,7 @@ export interface Payee {
   email: string | null;
   /** What they do, one item per line. */
   services: string | null;
+  featured: boolean;
 }
 
 export interface DirectoryEntry extends Payee {
@@ -32,6 +33,7 @@ const payee = (r: R): Payee => ({
   whatsapp: Number(r.whatsapp) === 1,
   email: str(r.email),
   services: str(r.services),
+  featured: Number(r.featured) === 1,
 });
 
 /** Everyone the building has paid or may pay, A to Z. */
@@ -125,10 +127,10 @@ export async function loadPayeeProfile(db: D1Database, id: number): Promise<Paye
 
 /** Creates a payee (id null) or updates one. Returns the id. */
 export async function savePayee(db: D1Database, by: Viewer, id: number | null, p: PayeeInput): Promise<number> {
-  const values = [p.name, p.publicLabel, p.phone, p.whatsapp ? 1 : 0, p.email, p.services];
+  const values = [p.name, p.publicLabel, p.phone, p.whatsapp ? 1 : 0, p.email, p.services, p.featured ? 1 : 0];
   if (id === null) {
     const row = await db
-      .prepare("INSERT INTO payees (name, public_label, phone, whatsapp, email, services) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
+      .prepare("INSERT INTO payees (name, public_label, phone, whatsapp, email, services, featured) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id")
       .bind(...values)
       .first<{ id: number }>();
     const newId = Number(row!.id);
@@ -138,7 +140,7 @@ export async function savePayee(db: D1Database, by: Viewer, id: number | null, p
   const before = await db.prepare("SELECT * FROM payees WHERE id = ?").bind(id).first<R>();
   if (!before) throw new FormError("Esa persona o negocio no existe.");
   await db.batch([
-    db.prepare("UPDATE payees SET name = ?, public_label = ?, phone = ?, whatsapp = ?, email = ?, services = ? WHERE id = ?").bind(...values, id),
+    db.prepare("UPDATE payees SET name = ?, public_label = ?, phone = ?, whatsapp = ?, email = ?, services = ?, featured = ? WHERE id = ?").bind(...values, id),
     audit(db, by.email, "update", "payees", String(id), before, p),
   ]);
   return id;

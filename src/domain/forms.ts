@@ -336,6 +336,8 @@ export interface PayeeInput {
   whatsapp: boolean;
   email: string | null;
   services: string | null;
+  /** Listed under "Frecuentes" in the Directorio. */
+  featured: boolean;
 }
 
 export function validatePayee(form: Record<string, string>): PayeeInput {
@@ -360,5 +362,5 @@ export function validatePayee(form: Record<string, string>): PayeeInput {
       .filter(Boolean)
       .join("\n")
       .slice(0, 500) || null;
-  return { name, publicLabel, phone, whatsapp: !!phone && form.whatsapp === "1", email, services };
+  return { name, publicLabel, phone, whatsapp: !!phone && form.whatsapp === "1", email, services, featured: form.frecuente === "1" };
 }

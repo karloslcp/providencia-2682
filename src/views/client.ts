@@ -108,20 +108,34 @@ export const CLIENT_JS = `
       }, function () { resolve(file); });
     });
   };
+  // A form's submit button waits while photos are being prepared or the form is
+  // being sent, and, when a receipt is required, until there is one.
+  function syncSubmit(form) {
+    if (!form) return;
+    var box = form.querySelector("[data-receipts]");
+    var count = box && box._files ? box._files.length : 0;
+    var waiting = form._sending || (box && box._busy > 0) || (box && box.hasAttribute("data-required") && count === 0);
+    Array.prototype.forEach.call(form.querySelectorAll('button[type="submit"]'), function (b) { b.disabled = !!waiting; });
+  }
+
   // Receipts: "Tomar foto" and "Elegir archivo" add to one list, with previews.
   Array.prototype.forEach.call(document.querySelectorAll("[data-receipts]"), function (box) {
     var out = box.querySelector("[data-receipts-out]");
     var list = box.querySelector(".receipt-list");
     var picks = box.querySelectorAll("[data-pick]");
+    var form = box.closest("form");
     var ok = true;
     try { new DataTransfer(); } catch (e) { ok = false; }
     if (!ok) return; // Old browser: the two inputs submit as they are.
     var files = [];
+    box._files = files;
+    box._busy = 0;
     out.name = "archivos";
     var render = function () {
       var dt = new DataTransfer();
       files.forEach(function (f) { dt.items.add(f); });
       out.files = dt.files;
+      box._files = files;
       list.innerHTML = "";
       files.forEach(function (f, i) {
         var li = document.createElement("li");
@@ -148,6 +162,13 @@ export const CLIENT_JS = `
         li.appendChild(rm);
         list.appendChild(li);
       });
+      for (var k = 0; k < box._busy; k++) {
+        var wait = document.createElement("li");
+        wait.className = "preparing";
+        wait.innerHTML = '<div class="doc"><span class="spinner" aria-hidden="true"></span></div><div class="name">Preparando…</div>';
+        list.appendChild(wait);
+      }
+      syncSubmit(form);
     };
     Array.prototype.forEach.call(picks, function (input) {
       input.removeAttribute("name");
@@ -155,16 +176,84 @@ export const CLIENT_JS = `
         var picked = Array.prototype.slice.call(input.files);
         input.value = "";
         if (!picked.length) return;
+        box._busy += picked.length;
+        render();
         Promise.all(picked.map(shrink)).then(function (shrunk) {
+          box._busy -= picked.length;
           shrunk.forEach(function (f) {
             // Every camera photo is "image.jpg": number them so they're told apart.
             if (/^image\\.jpe?g$/i.test(f.name)) f = new File([f], "foto-" + (files.length + 1) + ".jpg", { type: f.type });
             files.push(f);
           });
-          files = files.slice(0, 5);
+          files.splice(5);
           render();
         });
       });
+    });
+    render();
+  });
+
+  // Sending a form with files: show how much has been uploaded, so a slow
+  // connection doesn't look like nothing is happening. Without this (or on
+  // old browsers) the form simply submits as usual.
+  Array.prototype.forEach.call(document.querySelectorAll('form[enctype="multipart/form-data"]'), function (form) {
+    if (!window.FormData || !window.XMLHttpRequest) return;
+    syncSubmit(form);
+    form.addEventListener("submit", function (e) {
+      if (form._sending) { e.preventDefault(); return; }
+      e.preventDefault();
+      var data = new FormData(form);
+      var sizes = 0;
+      data.forEach(function (v) { if (v && typeof v === "object" && v.size) sizes += v.size; });
+      form._sending = true;
+      syncSubmit(form);
+      var status = form.querySelector(".upload-status");
+      if (!status) {
+        status = document.createElement("div");
+        status.className = "upload-status";
+        status.setAttribute("role", "status");
+        status.innerHTML = '<progress max="100" value="0"></progress><span></span>';
+        var last = form.querySelector('button[type="submit"]');
+        last.parentNode.insertBefore(status, last.nextSibling);
+      }
+      var bar = status.querySelector("progress");
+      var label = status.querySelector("span");
+      status.hidden = false;
+      status.classList.remove("failed");
+      label.textContent = sizes ? "Subiendo comprobantes…" : "Guardando…";
+      if (!sizes) bar.removeAttribute("value");
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", form.action);
+      xhr.upload.onprogress = function (ev) {
+        if (!ev.lengthComputable || !sizes) return;
+        var pct = Math.round((ev.loaded / ev.total) * 100);
+        bar.value = pct;
+        label.textContent = "Subiendo comprobantes… " + pct + "%";
+      };
+      xhr.upload.onload = function () {
+        bar.removeAttribute("value");
+        label.textContent = "Guardando…";
+      };
+      xhr.onload = function () {
+        var target = new URL(form.action, location.href).href;
+        if (xhr.responseURL && xhr.responseURL !== target) {
+          // Saved: the server redirected, go where it said.
+          location.assign(xhr.responseURL);
+        } else {
+          // Something to fix: the server sent the form back with a message.
+          document.open();
+          document.write(xhr.responseText);
+          document.close();
+        }
+      };
+      xhr.onerror = function () {
+        form._sending = false;
+        syncSubmit(form);
+        status.classList.add("failed");
+        bar.value = 0;
+        label.textContent = "No se pudo enviar. Revisa tu conexión e inténtalo de nuevo; no se guardó nada.";
+      };
+      xhr.send(data);
     });
   });
 
@@ -222,21 +311,30 @@ export const CLIENT_JS = `
     });
   }
 
-  // Directorio: filter while typing (names, trades, categories).
+  // Directorio: filter while typing (names, trades, categories), in both
+  // "Frecuentes" and the folded "Otros", which opens while searching.
   var buscar = document.getElementById("buscar");
   if (buscar) {
-    var rows = Array.prototype.slice.call(document.querySelectorAll("#directorio > li"));
+    var groups = Array.prototype.slice.call(document.querySelectorAll("#directorio [data-group]"));
     var empty = document.getElementById("sin-resultados");
+    var others = document.querySelector("#directorio details.others");
+    var wasOpen = others ? others.open : false;
     var plain = function (s) { return s.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, ""); };
     buscar.addEventListener("input", function () {
       var q = plain(buscar.value.trim());
-      var shown = 0;
-      rows.forEach(function (li) {
-        var hit = !q || plain(li.getAttribute("data-search")).indexOf(q) !== -1;
-        li.hidden = !hit;
-        if (hit) shown++;
+      var total = 0;
+      groups.forEach(function (g) {
+        var shown = 0;
+        Array.prototype.forEach.call(g.querySelectorAll("li[data-search]"), function (li) {
+          var hit = !q || plain(li.getAttribute("data-search")).indexOf(q) !== -1;
+          li.hidden = !hit;
+          if (hit) shown++;
+        });
+        g.hidden = q && shown === 0;
+        total += shown;
       });
-      empty.hidden = shown > 0;
+      if (others) others.open = q ? true : wasOpen;
+      empty.hidden = total > 0;
     });
   }
 })();

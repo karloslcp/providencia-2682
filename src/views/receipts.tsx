@@ -11,7 +11,7 @@ import { Icon } from "./components";
  * input, and the two buttons only add to the list.
  */
 export const ReceiptPicker: FC<{ title?: string; required?: boolean }> = ({ title = "Comprobante", required }) => (
-  <div class="field receipts" data-receipts>
+  <div class="field receipts" data-receipts data-required={required ? "" : undefined}>
     <span>
       {title}{" "}
       <span class="small muted" style="font-weight:400">
