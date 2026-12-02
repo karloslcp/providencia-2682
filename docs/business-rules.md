@@ -73,6 +73,8 @@ For the current month everything is counted up to today; for past months, up to 
 
 In public, both funds lines are masked; the month's income and expenses stay public.
 
+The same figures can be shared as a printable document at `/app/reporte` ([the report to share](architecture.md#the-report-to-share)). There, a closed month says "Falta la cuota del mes" for an apartment that didn't pay that month: it isn't late yet (the fee is due on the last day), but it wasn't paid in the month.
+
 ### Cambios del mes
 
 `changesFor()` in `src/views/model.ts`
@@ -91,6 +93,7 @@ Bills that repeat (weekly pay, water every two months, electricity) have a next 
 - **Paying it** records an expense linked to that occurrence and moves the bill to its next date, in one transaction. The form carries the due date it was shown for, so a double tap or an old page can't pay the next one by mistake.
 - **"Omitir este pago"** records a public reason instead, and also moves the bill on.
 - **Voiding** the latest payment of a bill puts that occurrence back on the list.
+- **"Repetir este gasto"**, on an expense, opens the form for a new recurring bill prefilled from it: payee, category, description and a fixed amount, with the first due date a month after it was paid (moved forward past today). It doesn't change the original expense.
 
 ## The handover (traspaso)
 
@@ -152,6 +155,12 @@ flowchart TD
 ```
 
 So after a handover the previous admin's records are effectively locked: they lost the role, the new admin didn't record them, and coming back later as a substitute doesn't reopen them. "In now" is measured from the start of the open term, or from the later of midnight (Guadalajara) on the substitution's first day and the moment it was granted. The server enforces this; the screens hide the controls and say who can.
+
+## Directorio
+
+`src/db/directory.ts`, `src/views/directory.tsx`
+
+Everyone the building has paid, with their contact details and the jobs they've done. Contacts marked "Mostrar en Frecuentes" are listed first; everyone else is folded under "Otros", which opens by itself while searching. The admin on duty, a substitute or a Superadmin can edit contacts, even while a handover pauses recording. Logged out, `/directorio` only invites to log in.
 
 ## Labour benefits
 

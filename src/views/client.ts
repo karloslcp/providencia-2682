@@ -1,8 +1,9 @@
 /**
- * The little JavaScript the forms use, served at /registro.js. Everything
- * works without it; it only adds the payment preview, the public-text
- * preview, and shrinking photos before upload (phone photos are 3–5 MB;
- * receipts are readable at 1600 px and ~300 KB).
+ * The little JavaScript the pages use, served at /registro.js. Everything
+ * works without it; it only adds conveniences: the payment preview, the
+ * public-text preview, the receipt picker with previews, shrinking photos
+ * before upload (phone photos are 3–5 MB; receipts are readable at 1600 px
+ * and ~300 KB), upload progress, inline PDF previews and the Directorio search.
  */
 export const CLIENT_JS = `
 (function () {

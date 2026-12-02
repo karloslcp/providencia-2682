@@ -19,7 +19,7 @@ flowchart LR
     backups[("R2<br/>providencia-backups")]
   end
 
-  phone -- "/ , /deptos, /gastos, /cartel<br/>public, no login" --> worker
+  phone -- "/ , /deptos, /gastos, /directorio, /cartel<br/>public, no login" --> worker
   phone -- "/app/*" --> access
   access -- "signed JWT" --> worker
   worker --> d1
@@ -33,6 +33,25 @@ flowchart LR
 - **R2** holds receipts (photos and PDFs) in a private bucket; the Worker streams them only to logged-in users. A second private bucket holds the nightly backups.
 - **Cloudflare Access** puts a one-time PIN login in front of `/app/*`. The public pages never go through it.
 - **The cron** runs daily: it creates the month's fee charges (idempotently, so a missed day catches up) and writes the backup.
+
+## Pages
+
+| Public | Logged in (`/app/…`) | What |
+| --- | --- | --- |
+| `/` | `/app/` | Resumen: the month's report, apartments' status, Cambios del mes, with arrows to other months |
+| `/deptos`, `/deptos/N` | `/app/deptos`, `/app/deptos/N` | Every apartment's status; one apartment's charges and payments |
+| `/gastos` | `/app/gastos`, `/app/gastos/ID` | Expenses by month; one expense with its receipts |
+| `/directorio` | `/app/directorio`, `/app/directorio/ID` | Public: a page inviting to log in. Logged in: contacts, "Frecuentes" first, and each payee's profile and jobs |
+| | `/app/reporte?mes=YYYY-MM` | The monthly report as a printable document to share (below) |
+| | `/app/personal` | The cleaning person's weekly pay and labour benefits |
+| | `/app/inicio` | Admin home: Por pagar, Registrar pago and gasto, and "Más opciones": Reporte del mes, Cuotas, Pagos recurrentes, Directorio, Suplentes and Traspaso (term holder or Superadmin), Personal, Usuarios (Superadmin), Cartel con QR |
+| `/cartel` | | Letter-size poster for the lobby with the site's QR code |
+
+Plus `/favicon.svg`, `/favicon.png`, `/favicon.ico`, `/apple-touch-icon.png` (the building icon, `src/views/icon.ts`), `/qr.svg`, `/registro.js`, `/styles.css`, `/robots.txt` (nothing is indexed) and `/health`.
+
+### The report to share
+
+`/app/reporte` (`src/views/report.tsx`) is a standalone page, without the app's header and tabs, laid out to print on letter paper or save as PDF from the browser's print dialog. It shows the same figures as the Resumen for one month (by default the last closed one): funds, each apartment's status and what it paid, expenses by category and in detail, and the Cambios del mes. It never shows names. The footer, at the end of the last page, has the site's address and QR code and says how to get access; on a phone screen the code is hidden. It shows the funds, so it's only for logged-in users; whoever shares it decides who sees it.
 
 ## Public and logged-in, same pages
 
@@ -99,8 +118,8 @@ The role isn't stored per user: `effectiveRole()` (`src/domain/roles.ts`) works 
 | `src/domain/` | Pure business rules, no I/O, fully unit-tested: dates, money, fees, the ledger, the monthly report, recurring bills, roles, the handover, labour benefits, form validation, backups |
 | `src/db/` | D1 queries, one module per area. Every write goes through here and also writes to `audit_log` |
 | `src/auth/access.ts` | Cloudflare Access JWT verification |
-| `src/views/` | Server-rendered pages (`hono/jsx`), `model.ts` (shapes data for pages, pure), `styles.ts`, `client.ts` |
-| `src/views/client.ts` | `/registro.js`: progressive enhancement only (payment preview, live public-text preview, receipt picker with previews and photo shrinking, filters). Every form works without it |
+| `src/views/` | Server-rendered pages (`hono/jsx`), `model.ts` (shapes data for pages, pure), `styles.ts`, `client.ts`. `report.tsx` and `poster.tsx` are standalone printable pages with their own styles; `icon.ts` and `qr.ts` hold the favicon and the QR code, generated once |
+| `src/views/client.ts` | `/registro.js`: progressive enhancement only (payment preview, live public-text preview, receipt picker with previews and photo shrinking, upload progress, inline PDF previews, Directorio search). Every form works without it |
 | `migrations/` | D1 schema, applied in order with `wrangler d1 migrations apply` |
 | `scripts/import-sheet.ts` | One-time import of the Google Sheet export ([import.md](import.md)) |
 | `test/` | Vitest: domain rules, form validation, and pages rendered to HTML |

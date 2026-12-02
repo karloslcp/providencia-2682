@@ -77,6 +77,7 @@ erDiagram
     text public_label "public"
     text phone "private"
     text services "private"
+    int featured "Frecuentes"
   }
   recurring_expenses {
     int id PK
@@ -141,7 +142,7 @@ There is no link table between payments and charges: which payment covered which
 | Table | What | Notes |
 | --- | --- | --- |
 | `expense_categories` | Limpieza, Agua, Electricidad, … | |
-| `payees` | Everyone the building pays: people and businesses, and the Directorio's contact details | `name`, `phone`, `email`, `services` are private; `public_label` is what the public sees |
+| `payees` | Everyone the building pays: people and businesses, and the Directorio's contact details | `name`, `phone`, `email`, `services` are private; `public_label` is what the public sees. `featured` (0/1) puts them under "Frecuentes" in the Directorio; the rest are folded under "Otros" |
 | `expenses` | Money spent | `public_description` is public, `internal_note` private. A recurring bill's occurrence sets `recurring_expense_id` and `due_on` (both or neither). `method` is a leftover: no longer recorded |
 | `attachments` | Receipts in R2 (`r2_key`) | Belongs to exactly one of an expense, a handover or an activity (CHECK). All private |
 | `recurring_expenses` | Bills that repeat: weekly pay, water, electricity | `amount_cents` NULL means "ask each time" (or comes from the weekly pay if `employee_id` is set). `starts_on` anchors the day of the month |
@@ -179,7 +180,7 @@ The database enforces these with CHECK constraints and unique indexes, so a bug 
 | --- | --- |
 | `apartments.label`, charges and payments by apartment (dates, amounts, statuses) | `apartments.tenant_name`, `payments.method`, `reference`, `note` |
 | `expenses`: date, category, amount, `public_description`, whether it has a receipt | `expenses.internal_note`, who recorded it, the receipts themselves |
-| `payees.public_label` | `payees.name`, `phone`, `email`, `services` |
+| `payees.public_label` | `payees.name`, `phone`, `email`, `services`, `featured` |
 | Monthly income and expenses | Available funds, and the amount in each handover |
 | Void reasons, skip reasons, fee changes, that a handover happened | `users`, `audit_log`, `recurring_expenses.title`, Personal |
 
@@ -192,5 +193,6 @@ The database enforces these with CHECK constraints and unique indexes, so a bug 
 | `0003_pago_semanal.sql` | "Salario semanal" becomes "Pago semanal" in existing rows |
 | `0004_directory.sql` | Payee contact details for the Directorio |
 | `0005_substitute_granted_at.sql` | When each substitution was granted, for the record lock |
+| `0006_directory_featured.sql` | `payees.featured` for the Directorio's "Frecuentes", set at first for payees with an active recurring bill, 3 or more expenses, or a phone number |
 
 Apply them with `npx wrangler d1 migrations apply providencia --remote` after a backup ([deploy.md](deploy.md#updating-the-live-site)).
