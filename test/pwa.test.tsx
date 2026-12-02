@@ -19,7 +19,7 @@ describe("installing as an app", () => {
     const sizes = m.icons.filter((i: { type: string }) => i.type === "image/png").map((i: { sizes: string }) => i.sizes);
     expect(sizes).toEqual(expect.arrayContaining(["192x192", "512x512"]));
     expect(m.icons.some((i: { purpose: string }) => i.purpose === "maskable")).toBe(true);
-    expect(m.short_name.length).toBeLessThanOrEqual(12);
+    expect(m.short_name).toBe(m.name);
   });
 
   it("ships scripts that parse", () => {
