@@ -47,7 +47,7 @@ flowchart LR
 | | `/app/inicio` | Admin home: Por pagar, Registrar pago and gasto, and "Más opciones": Reporte del mes, Cuotas, Pagos recurrentes, Directorio, Suplentes and Traspaso (term holder or Superadmin), Personal, Usuarios (Superadmin), Cartel con QR |
 | `/cartel` | | Letter-size poster for the lobby with the site's QR code |
 | `/instalar` | `/app/instalar` | How to install the site as an app on the phone (below) |
-| `/abrir` | | Where the installed app opens: the logged-in home if Access's cookie is there, the public one if not |
+| `/abrir` | | Where the installed app opens: the logged-in home with a working session, the public one otherwise |
 | `/sin-conexion` | | Shown by the service worker when a page can't load |
 
 Plus `/favicon.svg`, `/favicon.png`, `/favicon.ico`, `/apple-touch-icon.png`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable.png` (the building icon, `src/views/icon.ts`), `/manifest.webmanifest`, `/sw.js`, `/pwa.js`, `/qr.svg`, `/registro.js`, `/styles.css`, `/robots.txt` (nothing is indexed) and `/health`.
@@ -78,12 +78,12 @@ flowchart TB
 
 The site can be installed on a phone's home screen as a Progressive Web App (`src/views/pwa.ts`, `src/views/install.tsx`): same pages, in their own window with the building's icon.
 
-- **The manifest** (`/manifest.webmanifest`) gives the name, icons and colours (the name under the icon is the full "Providencia 2682"; a narrow home screen may shorten it with "…"), and opens the app at `/abrir`, which sends whoever has logged in before (Access's `CF_Authorization` cookie is present) to `/app/` and everyone else to `/`. Access still checks the session as usual.
+- **The manifest** (`/manifest.webmanifest`) gives the name, icons and colours (the name under the icon is the full "Providencia 2682"; a narrow home screen may shorten it with "…"), and opens the app at `/abrir`. It sends to `/app/` only someone whose `CF_Authorization` cookie holds a valid, unexpired Access token for an active user, and everyone else to the public `/`, so nobody without an account is stuck on Access's login page. A cookie merely being there isn't enough: an expired one can linger in the browser. On iPhone, the installed app starts with a copy of Safari's cookies, so a neighbour already logged in in Safari opens straight into the logged-in home.
 - **The service worker** (`/sw.js`) only steps in when a page fails to load for lack of connection, and shows `/sin-conexion` instead of the browser's error. It caches nothing else, so pages and figures are never out of date, and it leaves form posts and uploads alone. When the offline page changes, bump `CACHE` in `SW_JS` so phones fetch it again.
 - **`/pwa.js`**, on every page, registers the service worker. On `/instalar` it keeps only this phone's steps (iPhone or Android), shows Chrome's own install button when Chrome offers one, and says so when the page is already open as the installed app.
 - Every page ends with an "Instalar en tu celular" link, hidden once the site is running as the installed app (`@media (display-mode: standalone)`).
 - The name and icon are read when the app is installed. Android picks up changes by itself within a day or so; on iPhone, the app has to be removed and added again (the `apple-mobile-web-app-title` meta tag sets the name it suggests).
-- On iPhone, the installed app keeps its own cookies, apart from Safari's, so neighbours log in once more inside it; Access's session duration ([deploy.md](deploy.md#64-create-the-application)) decides how often after that.
+- On iPhone, after that copy the installed app keeps its own cookies, apart from Safari's: logging in or out in one doesn't change the other. Access's session duration ([deploy.md](deploy.md#64-create-the-application)) decides how often anyone has to log in again.
 
 ## Signing in
 

@@ -1,6 +1,5 @@
 import { Hono, type Context } from "hono";
 import { csrf } from "hono/csrf";
-import { getCookie } from "hono/cookie";
 import { accessToken, verifyAccess } from "./auth/access";
 import { addMonthsToPeriod, addMonths, todayIn, type IsoDate } from "./domain/dates";
 import { formatCents, parseCents } from "./domain/money";
@@ -117,9 +116,15 @@ app.get("/manifest.webmanifest", (c) =>
 app.get("/sw.js", (c) => c.body(SW_JS, 200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" }));
 app.get("/pwa.js", (c) => c.body(PWA_JS, 200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" }));
 app.get("/sin-conexion", (c) => c.html(<OfflinePage />));
-// Where the installed app opens. Signed in before (Access's cookie is there) → the logged-in home, where
-// Access checks it as usual; otherwise the public one, which has "Entrar".
-app.get("/abrir", (c) => c.redirect(getCookie(c, "CF_Authorization") ? "/app/" : "/", 302));
+// Where the installed app opens: the logged-in home only with a session that still works (a valid,
+// unexpired Access token for an active user), so nobody without an account lands on Access's login
+// page; otherwise the public summary, which has "Entrar". A leftover or expired cookie doesn't count.
+app.get("/abrir", async (c) => {
+  const session = await sessionEmail(c);
+  const viewer = session.email ? await loadViewer(c.env.DB, session.email, today(c.env), c.env.TIMEZONE) : null;
+  c.header("Cache-Control", "no-store");
+  return c.redirect(viewer ? "/app/" : "/", 302);
+});
 app.get("/instalar", async (c) => c.html(<InstalarPage data={await loadPublicData(c.env.DB)} />));
 
 app.get("/registro.js", (c) => {
@@ -174,27 +179,34 @@ app.get("/bitacora", (c) => c.redirect("/", 301));
 // ----------------------------------------------------------- logged in
 
 /**
+ * Who's signed in, from Cloudflare Access's token. wrangler dev rewrites the
+ * host to the custom domain, so local requests are told apart by the client
+ * IP, which Cloudflare sets in production to the visitor's real address (it
+ * can't be faked from outside); there, DEV_ACCESS_EMAIL stands in for Access.
+ */
+async function sessionEmail(c: Context<AppEnv>): Promise<{ email: string; error?: undefined } | { email: null; error: string }> {
+  const ip = c.req.header("cf-connecting-ip");
+  const local = ip === "127.0.0.1" || ip === "::1";
+  if (local && c.env.DEV_ACCESS_EMAIL) return { email: c.env.DEV_ACCESS_EMAIL.toLowerCase() };
+  try {
+    return { email: await verifyAccess(accessToken(c.req.raw), { teamDomain: c.env.ACCESS_TEAM_DOMAIN, aud: c.env.ACCESS_AUD }) };
+  } catch (e) {
+    return { email: null, error: (e as Error).message };
+  }
+}
+
+/**
  * Everything under /app needs a valid Cloudflare Access token for an
  * email with an active user. The role is worked out on every request, so
  * a finished term or a revoked substitute takes effect immediately.
  */
 const requireViewer = async (c: Context<AppEnv>, next: () => Promise<void>) => {
-  // wrangler dev rewrites the host to the custom domain, so tell local
-  // requests apart by the client IP, which Cloudflare sets in production
-  // to the visitor's real address (it can't be faked from outside).
-  const ip = c.req.header("cf-connecting-ip");
-  const local = ip === "127.0.0.1" || ip === "::1";
-  let email: string;
-  if (local && c.env.DEV_ACCESS_EMAIL) {
-    email = c.env.DEV_ACCESS_EMAIL.toLowerCase();
-  } else {
-    try {
-      email = await verifyAccess(accessToken(c.req.raw), { teamDomain: c.env.ACCESS_TEAM_DOMAIN, aud: c.env.ACCESS_AUD });
-    } catch (e) {
-      console.warn(`Acceso rechazado: ${(e as Error).message}`);
-      return c.html(<NoAccessPage email={null} reason="No pudimos confirmar tu sesión. Vuelve a entrar desde la página de inicio." />, 401);
-    }
+  const session = await sessionEmail(c);
+  if (session.email === null) {
+    console.warn(`Acceso rechazado: ${session.error}`);
+    return c.html(<NoAccessPage email={null} reason="No pudimos confirmar tu sesión. Vuelve a entrar desde la página de inicio." />, 401);
   }
+  const email = session.email;
   const viewer = await loadViewer(c.env.DB, email, today(c.env), c.env.TIMEZONE);
   if (!viewer) return c.html(<NoAccessPage email={email} reason="" />, 403);
   c.set("viewer", viewer);
