@@ -46,8 +46,11 @@ flowchart LR
 | | `/app/personal` | The cleaning person's weekly pay and labour benefits |
 | | `/app/inicio` | Admin home: Por pagar, Registrar pago and gasto, and "Más opciones": Reporte del mes, Cuotas, Pagos recurrentes, Directorio, Suplentes and Traspaso (term holder or Superadmin), Personal, Usuarios (Superadmin), Cartel con QR |
 | `/cartel` | | Letter-size poster for the lobby with the site's QR code |
+| `/instalar` | `/app/instalar` | How to install the site as an app on the phone (below) |
+| `/abrir` | | Where the installed app opens: the logged-in home if Access's cookie is there, the public one if not |
+| `/sin-conexion` | | Shown by the service worker when a page can't load |
 
-Plus `/favicon.svg`, `/favicon.png`, `/favicon.ico`, `/apple-touch-icon.png` (the building icon, `src/views/icon.ts`), `/qr.svg`, `/registro.js`, `/styles.css`, `/robots.txt` (nothing is indexed) and `/health`.
+Plus `/favicon.svg`, `/favicon.png`, `/favicon.ico`, `/apple-touch-icon.png`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable.png` (the building icon, `src/views/icon.ts`), `/manifest.webmanifest`, `/sw.js`, `/pwa.js`, `/qr.svg`, `/registro.js`, `/styles.css`, `/robots.txt` (nothing is indexed) and `/health`.
 
 ### The report to share
 
@@ -70,6 +73,16 @@ flowchart TB
 ```
 
 **Privacy by construction:** the public loader (`src/db/public.ts`) never selects a private column (people's names, internal notes, contact details, receipts), so a public page can't leak one by mistake. Payees have a `public_label` ("Plomero", "Personal de limpieza") that the public site shows instead of their name. The building's available funds are masked on the public summary, and the amount isn't sent to logged-out visitors at all (there's a test for it).
+
+### Installing as an app
+
+The site can be installed on a phone's home screen as a Progressive Web App (`src/views/pwa.ts`, `src/views/install.tsx`): same pages, in their own window with the building's icon.
+
+- **The manifest** (`/manifest.webmanifest`) gives the name, icons and colours, and opens the app at `/abrir`, which sends whoever has logged in before (Access's `CF_Authorization` cookie is present) to `/app/` and everyone else to `/`. Access still checks the session as usual.
+- **The service worker** (`/sw.js`) only steps in when a page fails to load for lack of connection, and shows `/sin-conexion` instead of the browser's error. It caches nothing else, so pages and figures are never out of date, and it leaves form posts and uploads alone. When the offline page changes, bump `CACHE` in `SW_JS` so phones fetch it again.
+- **`/pwa.js`**, on every page, registers the service worker. On `/instalar` it keeps only this phone's steps (iPhone or Android), shows Chrome's own install button when Chrome offers one, and says so when the page is already open as the installed app.
+- Every page ends with an "Instalar en tu celular" link, hidden once the site is running as the installed app (`@media (display-mode: standalone)`).
+- On iPhone, the installed app keeps its own cookies, apart from Safari's, so neighbours log in once more inside it; Access's session duration ([deploy.md](deploy.md#64-create-the-application)) decides how often after that.
 
 ## Signing in
 
@@ -118,7 +131,7 @@ The role isn't stored per user: `effectiveRole()` (`src/domain/roles.ts`) works 
 | `src/domain/` | Pure business rules, no I/O, fully unit-tested: dates, money, fees, the ledger, the monthly report, recurring bills, roles, the handover, labour benefits, form validation, backups |
 | `src/db/` | D1 queries, one module per area. Every write goes through here and also writes to `audit_log` |
 | `src/auth/access.ts` | Cloudflare Access JWT verification |
-| `src/views/` | Server-rendered pages (`hono/jsx`), `model.ts` (shapes data for pages, pure), `styles.ts`, `client.ts`. `report.tsx` and `poster.tsx` are standalone printable pages with their own styles; `icon.ts` and `qr.ts` hold the favicon and the QR code, generated once |
+| `src/views/` | Server-rendered pages (`hono/jsx`), `model.ts` (shapes data for pages, pure), `styles.ts`, `client.ts`. `report.tsx` and `poster.tsx` are standalone printable pages with their own styles; `icon.ts` and `qr.ts` hold the icons and the QR code, generated once; `pwa.ts` and `install.tsx` make the site installable |
 | `src/views/client.ts` | `/registro.js`: progressive enhancement only (payment preview, live public-text preview, receipt picker with previews and photo shrinking, upload progress, inline PDF previews, Directorio search). Every form works without it |
 | `migrations/` | D1 schema, applied in order with `wrangler d1 migrations apply` |
 | `scripts/import-sheet.ts` | One-time import of the Google Sheet export ([import.md](import.md)) |

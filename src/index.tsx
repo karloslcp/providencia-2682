@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { csrf } from "hono/csrf";
+import { getCookie } from "hono/cookie";
 import { accessToken, verifyAccess } from "./auth/access";
 import { addMonthsToPeriod, addMonths, todayIn, type IsoDate } from "./domain/dates";
 import { formatCents, parseCents } from "./domain/money";
@@ -26,6 +27,8 @@ import { addUser, AdminError, createFirstTerm, loadAdminState, setTenantNames, s
 import { formatPhone } from "./domain/contact";
 import { backupDatabase } from "./db/backup";
 import { createMonthlyCharges } from "./db/charges";
+import { InstalarPage, OfflinePage } from "./views/install";
+import { MANIFEST, PWA_JS, SW_JS } from "./views/pwa";
 import { loadDirectory, loadPayeeProfile, savePayee } from "./db/directory";
 import { applyFeeChange, loadFees, previewFeeChange } from "./db/fees";
 import {
@@ -53,7 +56,7 @@ import { DirectorioLockedPage, DirectorioPage, PayeeFormPage, PayeePage } from "
 import { PosterPage } from "./views/poster";
 import { ReportPage } from "./views/report";
 import { QR_SVG } from "./views/qr";
-import { ICON_180_PNG, ICON_32_PNG, ICON_SVG } from "./views/icon";
+import { ICON_180_PNG, ICON_32_PNG, ICON_SVG, ICON_192_PNG, ICON_512_PNG, ICON_MASKABLE_PNG } from "./views/icon";
 import { SuplentesPage, TraspasoPage } from "./views/handover";
 import { RecurrenteFormPage, RecurrentesPage } from "./views/recurring";
 import { DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
@@ -102,6 +105,23 @@ app.get("/favicon.png", (c) => c.body(ICON_32_PNG, 200, { "Content-Type": "image
 app.get("/favicon.ico", (c) => c.body(ICON_32_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
 app.get("/apple-touch-icon.png", (c) => c.body(ICON_180_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
 app.get("/qr.svg", (c) => c.body(QR_SVG, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" }));
+app.get("/icon-192.png", (c) => c.body(ICON_192_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
+app.get("/icon-512.png", (c) => c.body(ICON_512_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
+app.get("/icon-maskable.png", (c) => c.body(ICON_MASKABLE_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
+
+// Installing the site as an app (src/views/pwa.ts).
+app.get("/manifest.webmanifest", (c) =>
+  c.body(MANIFEST, 200, { "Content-Type": "application/manifest+json; charset=utf-8", "Cache-Control": "public, max-age=3600" }),
+);
+// The service worker must be checked for updates every time, and served from the root to cover every page.
+app.get("/sw.js", (c) => c.body(SW_JS, 200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" }));
+app.get("/pwa.js", (c) => c.body(PWA_JS, 200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" }));
+app.get("/sin-conexion", (c) => c.html(<OfflinePage />));
+// Where the installed app opens. Signed in before (Access's cookie is there) → the logged-in home, where
+// Access checks it as usual; otherwise the public one, which has "Entrar".
+app.get("/abrir", (c) => c.redirect(getCookie(c, "CF_Authorization") ? "/app/" : "/", 302));
+app.get("/instalar", async (c) => c.html(<InstalarPage data={await loadPublicData(c.env.DB)} />));
+
 app.get("/registro.js", (c) => {
   c.header("Cache-Control", "public, max-age=3600");
   return c.body(CLIENT_JS, 200, { "Content-Type": "text/javascript; charset=utf-8" });
@@ -245,6 +265,8 @@ app.get("/app/gastos/:id{[0-9]+}", async (c) => {
 });
 
 app.get("/app/bitacora", (c) => c.redirect("/app/", 301));
+
+app.get("/app/instalar", async (c) => c.html(<InstalarPage data={await loadPublicData(c.env.DB)} viewer={c.get("viewer")} />));
 
 app.get("/app/personal", async (c) => {
   const t = today(c.env);

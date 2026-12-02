@@ -5,7 +5,7 @@ import type { Period } from "../domain/dates";
 import { monthLower, monthTitle, dayShortYear } from "./format";
 import type { Viewer } from "../db/session";
 
-export type Tab = "resumen" | "deptos" | "gastos" | "personal" | "usuarios" | "inicio" | "traspaso" | "directorio";
+export type Tab = "resumen" | "deptos" | "gastos" | "personal" | "usuarios" | "inicio" | "traspaso" | "directorio" | "instalar";
 
 const ROLE_NAMES = { publico: "Público", vecino: "Vecino", administracion: "Administración", superadmin: "Superadmin" } as const;
 
@@ -43,6 +43,24 @@ const icon = {
     </>
   ),
   chevron: <path d="M6 3.5L10.5 8 6 12.5" />,
+  share: (
+    <>
+      <path d="M5.5 6H4.5a1 1 0 00-1 1v6.5a1 1 0 001 1h7a1 1 0 001-1V7a1 1 0 00-1-1h-1" />
+      <path d="M8 1.5v8M5.5 4L8 1.5 10.5 4" />
+    </>
+  ),
+  plusSquare: (
+    <>
+      <rect x="2" y="2" width="12" height="12" rx="3" />
+      <path d="M8 5v6M5 8h6" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect x="4" y="1.5" width="8" height="13" rx="1.8" />
+      <path d="M7 12.2h2" />
+    </>
+  ),
   eye: (
     <>
       <path d="M1.2 8S3.6 3.5 8 3.5 14.8 8 14.8 8 12.4 12.5 8 12.5 1.2 8 1.2 8z" />
@@ -154,7 +172,11 @@ export const Layout: FC<{
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="theme-color" content="#0E5A60" />
+        <meta name="apple-mobile-web-app-title" content="Providencia" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <script src="/pwa.js" defer />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&display=swap" />
@@ -232,6 +254,16 @@ export const Layout: FC<{
         <div class="wrap" id="contenido">
           {children}
         </div>
+        {tab !== "instalar" && (
+          // Hidden once the site is open as the installed app (styles.ts).
+          <footer class="site-foot">
+            <div class="wrap">
+              <a class="install-link" href={`${base}/instalar`}>
+                <Icon name="phone" /> Instalar en tu celular
+              </a>
+            </div>
+          </footer>
+        )}
       </body>
     </html>
   );
