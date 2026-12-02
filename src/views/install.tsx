@@ -61,7 +61,7 @@ export const InstalarPage: FC<{ data: PublicData; viewer?: Viewer }> = ({ data, 
               Deja activado <b>Abrir como app web</b> y toca <b>Agregar</b>.
             </li>
           </ol>
-          <p class="small muted">La primera vez que la abras te pedirá entrar con tu correo otra vez. Es normal: después ya no.</p>
+          <p class="small muted">Si tienes cuenta y la app no te reconoce, toca “Entrar” y escribe tu correo. Después ya no te lo pide.</p>
         </section>
 
         <section id="pasos-android" class="card install-steps">
