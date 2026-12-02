@@ -209,4 +209,17 @@ a.big-btn:hover{color:#fff;background:var(--brand-dark)}
 a[aria-disabled=true]{pointer-events:none;opacity:.45}
 .voided{text-decoration:line-through;color:var(--muted)}
 @media (min-width:700px){main{padding:28px 20px}}
+.site-foot{padding:8px 0 32px;text-align:center}
+.install-link{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--brand);font-weight:600;text-decoration:none}
+@media (display-mode:standalone){.site-foot{display:none}}
+.install-intro{text-align:center;align-items:center}
+.install-intro h2{margin:0;font-size:1.4rem}
+.install-intro p{margin:0}
+.install-icon svg{width:72px;height:72px;display:block}
+.install-btn{width:100%;min-height:56px;font-size:1.1rem;cursor:pointer}
+#instalar-ahora{width:100%}
+.install-steps h3{margin:0 0 8px;font-size:1.15rem}
+.install-steps ol{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:12px;font-size:1.05rem;line-height:1.5}
+.install-steps p{margin:12px 0 0}
+.key{display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground);font-weight:600;white-space:nowrap;line-height:1.6}
 `;

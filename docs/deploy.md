@@ -111,7 +111,7 @@ To give someone access later, add their email here (and add them as a user in th
 6. Under authentication (**Configure how users will authenticate**):
    - Select only **One-time PIN**, and clear **Cloudflare** and any other provider.
    - Turn on **Apply instant authentication**, so users go straight to "enter your email" without a provider chooser.
-7. **Session Duration:** 1 month, so neighbours don't have to log in every visit.
+7. **Session Duration:** 1 month, so neighbours don't have to log in every visit. It matters even more for the app installed on the phone: on iPhone it keeps its own login, apart from Safari's.
 8. Select **Create**.
 
 ### 6.5 Connect the app to Access
@@ -131,6 +131,8 @@ To give someone access later, add their email here (and add them as a user in th
 3. An email not in the policy gets the same screen but no code. That's deliberate: the page never reveals who has access.
 
 If a code says it "has already been used" on first try, an email security scanner opened the link first. Ask for a new code.
+
+4. To check the installed app, open `https://providencia2682.fyi/instalar` on a phone, install it, open it from the home screen and log in. It should open on the logged-in summary from then on.
 
 Access decides who can reach `/app`. The app then decides what each person can do there, from its own `users` table: someone in the Vecinos policy but not in that table gets an error. The logged-in pages also verify Access's signed token on every request, so a mistake in the Access setup can't expose private data.
 
