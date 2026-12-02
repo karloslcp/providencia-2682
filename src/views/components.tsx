@@ -174,7 +174,7 @@ export const Layout: FC<{
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="theme-color" content="#0E5A60" />
-        <meta name="apple-mobile-web-app-title" content="Providencia" />
+        <meta name="apple-mobile-web-app-title" content="Providencia 2682" />
         <meta name="mobile-web-app-capable" content="yes" />
         <script src="/pwa.js" defer />
         <link rel="preconnect" href="https://fonts.googleapis.com" />

@@ -12,7 +12,7 @@ export const MANIFEST = JSON.stringify(
   {
     id: "/",
     name: "Providencia 2682",
-    short_name: "Providencia",
+    short_name: "Providencia 2682",
     description: "Cuotas de mantenimiento y gastos del edificio",
     lang: "es-MX",
     dir: "ltr",

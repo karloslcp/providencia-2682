@@ -78,10 +78,11 @@ flowchart TB
 
 The site can be installed on a phone's home screen as a Progressive Web App (`src/views/pwa.ts`, `src/views/install.tsx`): same pages, in their own window with the building's icon.
 
-- **The manifest** (`/manifest.webmanifest`) gives the name, icons and colours, and opens the app at `/abrir`, which sends whoever has logged in before (Access's `CF_Authorization` cookie is present) to `/app/` and everyone else to `/`. Access still checks the session as usual.
+- **The manifest** (`/manifest.webmanifest`) gives the name, icons and colours (the name under the icon is the full "Providencia 2682"; a narrow home screen may shorten it with "…"), and opens the app at `/abrir`, which sends whoever has logged in before (Access's `CF_Authorization` cookie is present) to `/app/` and everyone else to `/`. Access still checks the session as usual.
 - **The service worker** (`/sw.js`) only steps in when a page fails to load for lack of connection, and shows `/sin-conexion` instead of the browser's error. It caches nothing else, so pages and figures are never out of date, and it leaves form posts and uploads alone. When the offline page changes, bump `CACHE` in `SW_JS` so phones fetch it again.
 - **`/pwa.js`**, on every page, registers the service worker. On `/instalar` it keeps only this phone's steps (iPhone or Android), shows Chrome's own install button when Chrome offers one, and says so when the page is already open as the installed app.
 - Every page ends with an "Instalar en tu celular" link, hidden once the site is running as the installed app (`@media (display-mode: standalone)`).
+- The name and icon are read when the app is installed. Android picks up changes by itself within a day or so; on iPhone, the app has to be removed and added again (the `apple-mobile-web-app-title` meta tag sets the name it suggests).
 - On iPhone, the installed app keeps its own cookies, apart from Safari's, so neighbours log in once more inside it; Access's session duration ([deploy.md](deploy.md#64-create-the-application)) decides how often after that.
 
 ## Signing in
