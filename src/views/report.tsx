@@ -6,6 +6,7 @@ import { formatCents } from "../domain/money";
 import type { PublicExpense } from "../db/public";
 import { dayLong, dayShort, monthLower, monthTitle } from "./format";
 import { ICON_SVG } from "./icon";
+import { QR_SVG } from "./qr";
 import type { ResumenModel } from "./model";
 
 /**
@@ -41,7 +42,13 @@ body{margin:0;font-family:"Atkinson Hyperlegible Next",system-ui,sans-serif;colo
 .toolbar button.print{background:#0E5A60;color:#fff;border-color:#0E5A60;font-weight:700}
 .sheet{max-width:8.5in;margin:12px auto 24px;padding:28px 26px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.12);border-radius:6px}
 header.top{display:flex;gap:14px;align-items:center;border-bottom:3px solid #0E5A60;padding-bottom:14px}
-header.top svg{width:52px;height:52px;flex:none}
+header.top > svg{width:52px;height:52px;flex:none}
+header.top .title{flex:1}
+.online{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;color:inherit;text-decoration:none}
+.online .qr{width:96px;height:96px}
+.online .qr svg{width:100%;height:100%;display:block}
+.online .url{font-weight:700;font-size:14px;color:#0E5A60}
+.online .hint{font-size:11px;color:#57534c;max-width:130px;line-height:1.25}
 header.top .building{margin:0;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:#57534c;font-weight:700}
 h1{margin:2px 0 0;font-size:26px;color:#0E5A60}
 .asof{margin:2px 0 0;color:#57534c;font-size:14px}
@@ -68,6 +75,7 @@ ul.changes li{margin:4px 0}
 footer{margin-top:24px;padding-top:10px;border-top:1px solid #ebe6dc;color:#57534c;font-size:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 section.funds,tr,li{break-inside:avoid}
 h2{break-after:avoid}
+@media screen and (max-width:560px){.online{display:none}}
 @media print{
   body{background:#fff;font-size:13px}
   .toolbar{display:none}
@@ -124,13 +132,20 @@ export const ReportPage: FC<{
         <main class="sheet">
           <header class="top">
             {raw(ICON_SVG)}
-            <div>
+            <div class="title">
               <p class="building">{buildingName}</p>
               <h1>Reporte de {monthLower(period)}</h1>
               <p class="asof">
                 {m.nav.isCurrent ? `Mes en curso: cifras al ${dayLong(m.nav.asOf)}` : `Cierre al ${dayLong(m.nav.asOf)}`}
               </p>
             </div>
+            <a class="online" href={`https://${host}`}>
+              <span class="qr" role="img" aria-label={`Código QR que abre ${host}`}>
+                {raw(QR_SVG)}
+              </span>
+              <span class="url">{host}</span>
+              <span class="hint">Escanea con la cámara para ver los detalles en línea</span>
+            </a>
           </header>
 
           <section class="funds" aria-label="Fondos">
@@ -251,7 +266,10 @@ export const ReportPage: FC<{
           )}
 
           <footer>
-            <span>Detalle, comprobantes y estado de cada depto: {host}</span>
+            <span>
+              Detalle, comprobantes y estado de cada depto en <strong>{host}</strong>. Para ver los comprobantes, pide tu acceso a la
+              administración.
+            </span>
             <span>Generado el {dayLong(generatedOn)}</span>
           </footer>
         </main>
