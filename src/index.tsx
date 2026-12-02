@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { csrf } from "hono/csrf";
 import { accessToken, verifyAccess } from "./auth/access";
-import { todayIn, type IsoDate } from "./domain/dates";
+import { addMonthsToPeriod, addMonths, todayIn, type IsoDate } from "./domain/dates";
 import { formatCents, parseCents } from "./domain/money";
 import { monthlyReport } from "./domain/report";
 import {
@@ -51,11 +51,13 @@ import { GastoPage, InicioPage, PagoDetailPage, PagoPage, PaymentPreviewFragment
 import { CuotasConfirmPage, CuotasPage } from "./views/fees";
 import { DirectorioLockedPage, DirectorioPage, PayeeFormPage, PayeePage } from "./views/directory";
 import { PosterPage } from "./views/poster";
+import { ReportPage } from "./views/report";
 import { QR_SVG } from "./views/qr";
+import { ICON_180_PNG, ICON_32_PNG, ICON_SVG } from "./views/icon";
 import { SuplentesPage, TraspasoPage } from "./views/handover";
 import { RecurrenteFormPage, RecurrentesPage } from "./views/recurring";
 import { DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
-import { apartmentRows, deptoModel, gastosModel, pickPeriod, previewPayment, resumenModel } from "./views/model";
+import { apartmentRows, deptoModel, gastosModel, pickPeriod, previewPayment, resumenModel, periodBounds } from "./views/model";
 
 export interface Env {
   DB: D1Database;
@@ -93,6 +95,12 @@ app.get("/directorio", async (c) => {
   return c.html(<DirectorioLockedPage data={data} count={Number(count?.n ?? 0)} />);
 });
 app.get("/cartel", (c) => c.html(<PosterPage buildingName="Providencia 2682" host="providencia2682.fyi" />));
+const ICON_CACHE = "public, max-age=604800";
+app.get("/favicon.svg", (c) => c.body(ICON_SVG, 200, { "Content-Type": "image/svg+xml", "Cache-Control": ICON_CACHE }));
+app.get("/favicon.png", (c) => c.body(ICON_32_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
+// Browsers that never read the page's <link> still ask for /favicon.ico; a PNG is fine there.
+app.get("/favicon.ico", (c) => c.body(ICON_32_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
+app.get("/apple-touch-icon.png", (c) => c.body(ICON_180_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
 app.get("/qr.svg", (c) => c.body(QR_SVG, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" }));
 app.get("/registro.js", (c) => {
   c.header("Cache-Control", "public, max-age=3600");
@@ -229,6 +237,7 @@ app.get("/app/gastos/:id{[0-9]+}", async (c) => {
       e={e}
       canRecord={canChangeRecord(v, record)}
       locked={canRecord(v.role, v.handoverPending) && !canChangeRecord(v, record)}
+      canRepeat={canRecord(v.role, v.handoverPending)}
       ok={c.req.query("ok")}
       error={c.req.query("error")}
     />,
@@ -563,7 +572,34 @@ const recurringForm = async (c: Context<AppEnv>, id: number | null, values: Reco
   return c.html(<RecurrenteFormPage data={data} viewer={c.get("viewer")} options={options} id={id} values={values} error={error} />, error ? 400 : 200);
 };
 
-app.get("/app/recurrentes/nuevo", recorder, (c) => recurringForm(c, null, { unidad: "month", cada: "1", aviso: "3", proximo: today(c.env) }));
+app.get("/app/recurrentes/nuevo", recorder, async (c) => {
+  const t = today(c.env);
+  const defaults = { unidad: "month", cada: "1", aviso: "3", proximo: t };
+  // "Repetir este gasto": start from an existing expense.
+  const from = Number(c.req.query("gasto"));
+  if (!from) return recurringForm(c, null, defaults);
+  const e = await c.env.DB.prepare(
+    `SELECT e.spent_on, e.category_id, e.payee_id, e.amount_cents, e.public_description, p.name
+       FROM expenses e JOIN payees p ON p.id = e.payee_id WHERE e.id = ? AND e.voided_at IS NULL`,
+  )
+    .bind(from)
+    .first<Record<string, unknown>>();
+  if (!e) return recurringForm(c, null, defaults);
+  // A month after it was paid, moved forward past today if needed.
+  let next = addMonths(String(e.spent_on), 1);
+  while (next < t) next = addMonths(next, 1, Number(String(e.spent_on).slice(8, 10)));
+  return recurringForm(c, null, {
+    ...defaults,
+    titulo: `${String(e.name)} · ${String(e.public_description)}`.slice(0, 80),
+    beneficiario: String(e.payee_id),
+    categoria: String(e.category_id),
+    descripcion: String(e.public_description),
+    monto_tipo: "fijo",
+    monto: (Number(e.amount_cents) / 100).toFixed(2),
+    proximo: next,
+    desde_gasto: String(from),
+  });
+});
 
 app.get("/app/recurrentes/:id{[0-9]+}", recorder, async (c) => {
   const bill = (await loadRecurring(c.env.DB)).bills.find((b) => b.id === Number(c.req.param("id")));
@@ -786,6 +822,28 @@ app.post("/app/suplentes/:id{[0-9]+}/quitar", termHolder, async (c) => {
   }
 });
 
+// -------------------------------------------------------- monthly report
+
+/**
+ * The month's report to share. By default the last closed month: on the 1st
+ * you send how the previous month ended. Logged-in only (it shows the funds).
+ */
+app.get("/app/reporte", async (c) => {
+  const t = today(c.env);
+  const data = await loadPublicData(c.env.DB);
+  const { first, current } = periodBounds(data, t);
+  const lastClosed = addMonthsToPeriod(current, -1) >= first ? addMonthsToPeriod(current, -1) : current;
+  const asked = c.req.query("mes") ?? "";
+  const period = /^\d{4}-\d{2}$/.test(asked) && asked >= first && asked <= current ? asked : lastClosed;
+  const months: string[] = [];
+  for (let p = current; p >= first; p = addMonthsToPeriod(p, -1)) months.push(p);
+  const m = resumenModel(data, period, t);
+  const expenses = data.expenses
+    .filter((e) => e.spentOn.startsWith(period) && e.spentOn <= m.nav.asOf)
+    .sort((a, b) => a.spentOn.localeCompare(b.spentOn) || a.id - b.id);
+  return c.html(<ReportPage buildingName={data.buildingName} host="providencia2682.fyi" m={m} expenses={expenses} months={months} generatedOn={t} />);
+});
+
 // ----------------------------------------------------------- directory
 
 /** Contacts can be edited by whoever runs the building, even while a handover pauses recording. */
@@ -813,7 +871,8 @@ app.get("/app/directorio/:id{[0-9]+}", async (c) => {
 const payeeForm = async (c: Context<AppEnv>, id: number | null, values: Record<string, string>, error?: string) =>
   c.html(<PayeeFormPage data={await loadPublicData(c.env.DB)} viewer={c.get("viewer")} id={id} values={values} error={error} />, error ? 400 : 200);
 
-app.get("/app/directorio/nuevo", directoryEditor, (c) => payeeForm(c, null, {}));
+// Added on purpose to the Directorio, so frequent by default (unlike one-offs added while recording an expense).
+app.get("/app/directorio/nuevo", directoryEditor, (c) => payeeForm(c, null, { frecuente: "1" }));
 
 app.get("/app/directorio/:id{[0-9]+}/editar", directoryEditor, async (c) => {
   const profile = await loadPayeeProfile(c.env.DB, Number(c.req.param("id")));
@@ -826,6 +885,7 @@ app.get("/app/directorio/:id{[0-9]+}/editar", directoryEditor, async (c) => {
     whatsapp: p.whatsapp ? "1" : "",
     correo: p.email ?? "",
     servicios: p.services ?? "",
+    frecuente: p.featured ? "1" : "",
   });
 });
 

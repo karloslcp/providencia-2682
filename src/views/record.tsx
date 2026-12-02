@@ -22,6 +22,7 @@ export const PausedNotice: FC = () => (
 const MoreOptions: FC<{ viewer: Viewer }> = ({ viewer }) => {
   const runsTerm = viewer.holdsTerm || viewer.role === "superadmin";
   const items: { href: string; icon: IconName; title: string; desc: string }[] = [
+    { href: "/app/reporte", icon: "receipt", title: "Reporte del mes", desc: "Para compartir con los vecinos" },
     { href: "/app/cuotas", icon: "coins", title: "Cuotas", desc: "Cuánto paga cada departamento" },
     { href: "/app/recurrentes", icon: "repeat", title: "Pagos recurrentes", desc: "Agua, luz y pago semanal" },
     { href: "/app/directorio", icon: "book", title: "Directorio", desc: "A quién llamar y qué ha hecho" },

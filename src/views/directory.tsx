@@ -10,6 +10,29 @@ import { dayShortYear } from "./format";
 
 const firstLine = (s: string | null) => s?.split("\n")[0] ?? null;
 
+const DirectoryList: FC<{ entries: DirectoryEntry[] }> = ({ entries }) => (
+  <ul class="menu-list">
+    {entries.map((p) => (
+      <li data-search={[p.name, p.publicLabel, p.services ?? "", ...p.categories].join(" ").toLowerCase()}>
+        <a href={`/app/directorio/${p.id}`}>
+          <span class="menu-icon initial" aria-hidden="true">
+            {p.name.trim().charAt(0).toUpperCase()}
+          </span>
+          <span class="menu-text">
+            <b>{p.name}</b>
+            <span class="small muted">{firstLine(p.services) ?? (p.categories.join(", ") || p.publicLabel)}</span>
+            <span class="small muted">
+              {p.lastJobOn ? `Último trabajo: ${dayShortYear(p.lastJobOn)}` : "Sin trabajos todavía"}
+              {p.phone && " · Tiene teléfono"}
+            </span>
+          </span>
+          <Icon name="chevron" size={18} />
+        </a>
+      </li>
+    ))}
+  </ul>
+);
+
 export const DirectorioPage: FC<{ data: PublicData; viewer: Viewer; entries: DirectoryEntry[]; canEdit: boolean; ok?: string }> = ({
   data,
   viewer,
@@ -33,26 +56,22 @@ export const DirectorioPage: FC<{ data: PublicData; viewer: Viewer; entries: Dir
         <span class="sr-only">Buscar</span>
         <input type="search" id="buscar" placeholder="Buscar: plomero, ferretería, agua…" autocomplete="off" />
       </label>
-      <ul class="menu-list" id="directorio">
-        {entries.map((p) => (
-          <li data-search={[p.name, p.publicLabel, p.services ?? "", ...p.categories].join(" ").toLowerCase()}>
-            <a href={`/app/directorio/${p.id}`}>
-              <span class="menu-icon initial" aria-hidden="true">
-                {p.name.trim().charAt(0).toUpperCase()}
-              </span>
-              <span class="menu-text">
-                <b>{p.name}</b>
-                <span class="small muted">{firstLine(p.services) ?? (p.categories.join(", ") || p.publicLabel)}</span>
-                <span class="small muted">
-                  {p.lastJobOn ? `Último trabajo: ${dayShortYear(p.lastJobOn)}` : "Sin trabajos todavía"}
-                  {p.phone && " · Tiene teléfono"}
-                </span>
-              </span>
-              <Icon name="chevron" size={18} />
-            </a>
-          </li>
-        ))}
-      </ul>
+      <div id="directorio" class="stack">
+        {entries.some((p) => p.featured) && (
+          <section class="stack" data-group>
+            <h2>Frecuentes</h2>
+            <DirectoryList entries={entries.filter((p) => p.featured)} />
+          </section>
+        )}
+        {entries.some((p) => !p.featured) && (
+          <details class="others" data-group open={!entries.some((p) => p.featured)}>
+            <summary>
+              Otros que han cobrado alguna vez <span class="muted">({entries.filter((p) => !p.featured).length})</span>
+            </summary>
+            <DirectoryList entries={entries.filter((p) => !p.featured)} />
+          </details>
+        )}
+      </div>
       <p class="muted" id="sin-resultados" hidden>
         Nadie coincide con la búsqueda.
       </p>
@@ -222,6 +241,13 @@ export const PayeeFormPage: FC<{ data: PublicData; viewer: Viewer; id: number | 
         <label class="field">
           Correo <span class="small muted" style="font-weight:400">(opcional)</span>
           <input name="correo" type="email" value={values.correo ?? ""} autocomplete="off" />
+        </label>
+        <label class="choice wrap">
+          <input type="checkbox" name="frecuente" value="1" checked={values.frecuente === "1"} />
+          <span>
+            Mostrar en Frecuentes
+            <span class="small muted block">Si no, aparece abajo, en “Otros”</span>
+          </span>
         </label>
         <label class="field">
           ¿Qué hace? <span class="small muted" style="font-weight:400">(una cosa por renglón)</span>

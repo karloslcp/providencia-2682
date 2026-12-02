@@ -30,7 +30,9 @@ describe("directory form", () => {
       whatsapp: true,
       email: null,
       services: "Focos\nHerramienta y tornillos",
+      featured: false,
     });
+    expect(validatePayee({ nombre: "Juan", frecuente: "1" }).featured).toBe(true);
   });
 
   it("ignores WhatsApp without a phone, and checks phone and email", () => {

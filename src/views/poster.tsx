@@ -29,6 +29,8 @@ export const PosterPage: FC<{ buildingName: string; host: string }> = ({ buildin
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <meta name="robots" content="noindex, nofollow" />
       <title>{`Cartel con código QR · ${buildingName}`}</title>
+      <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+      <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32" />
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap" />
       <style>{raw(CSS)}</style>
     </head>
