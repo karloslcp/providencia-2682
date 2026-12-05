@@ -8,6 +8,7 @@ import type { Viewer } from "../db/session";
 import { Flash } from "./app";
 import { Layout } from "./components";
 import { dayShortYear, monthLower } from "./format";
+import { CLIENT_SRC } from "./assets";
 
 const fee = (c: number | null) => (c === null ? "Sin cuota" : c === 0 ? "Exento" : formatCents(c));
 
@@ -161,7 +162,7 @@ export const CuotasPage: FC<{
             <button class="primary" type="submit">
               Revisar cambio
             </button>
-            <script src="/registro.js" defer />
+            <script src={CLIENT_SRC} defer />
           </form>
         )}
 

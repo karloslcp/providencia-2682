@@ -29,6 +29,7 @@ import { createMonthlyCharges } from "./db/charges";
 import { InstalarPage, OfflinePage } from "./views/install";
 import { MANIFEST, PWA_JS, SW_JS } from "./views/pwa";
 import { returnTo, withOk } from "./views/nav";
+import { assetCache } from "./views/assets";
 import { loadDirectory, loadPayeeProfile, savePayee } from "./db/directory";
 import { applyFeeChange, loadFees, previewFeeChange } from "./db/fees";
 import {
@@ -115,7 +116,9 @@ app.get("/manifest.webmanifest", (c) =>
 );
 // The service worker must be checked for updates every time, and served from the root to cover every page.
 app.get("/sw.js", (c) => c.body(SW_JS, 200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" }));
-app.get("/pwa.js", (c) => c.body(PWA_JS, 200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" }));
+app.get("/pwa.js", (c) =>
+  c.body(PWA_JS, 200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": assetCache(c.req.query("v") !== undefined) }),
+);
 app.get("/sin-conexion", (c) => c.html(<OfflinePage />));
 // Where the installed app opens: the logged-in home only with a session that still works (a valid,
 // unexpired Access token for an active user), so nobody without an account lands on Access's login
@@ -129,11 +132,11 @@ app.get("/abrir", async (c) => {
 app.get("/instalar", async (c) => c.html(<InstalarPage data={await loadPublicData(c.env.DB)} />));
 
 app.get("/registro.js", (c) => {
-  c.header("Cache-Control", "public, max-age=3600");
+  c.header("Cache-Control", assetCache(c.req.query("v") !== undefined));
   return c.body(CLIENT_JS, 200, { "Content-Type": "text/javascript; charset=utf-8" });
 });
 app.get("/styles.css", (c) => {
-  c.header("Cache-Control", "public, max-age=3600");
+  c.header("Cache-Control", assetCache(c.req.query("v") !== undefined));
   return c.body(STYLES, 200, { "Content-Type": "text/css; charset=utf-8" });
 });
 
