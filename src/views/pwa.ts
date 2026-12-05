@@ -64,6 +64,38 @@ self.addEventListener("activate", function (event) {
   );
 });
 
+// Notifications ("avisos", src/db/push.ts): show them, and open the page they point to when tapped.
+self.addEventListener("push", function (event) {
+  var data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) {}
+  event.waitUntil(self.registration.showNotification(data.title || "Provi 2682", {
+    body: data.body || "",
+    icon: "/icon-192.png",
+    badge: "/icon-badge.png",
+    lang: "es-MX",
+    tag: data.tag || "aviso",
+    renotify: true,
+    data: { url: data.url || "/abrir" }
+  }));
+});
+
+self.addEventListener("notificationclick", function (event) {
+  event.notification.close();
+  var path = (event.notification.data && event.notification.data.url) || "/abrir";
+  var url = new URL(path.charAt(0) === "/" ? path : "/abrir", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        var w = list[i];
+        if (w.url.indexOf(self.location.origin) === 0 && "focus" in w) {
+          return w.focus().then(function (f) { return (f || w).navigate(url); }).catch(function () { return self.clients.openWindow(url); });
+        }
+      }
+      return self.clients.openWindow(url);
+    })
+  );
+});
+
 self.addEventListener("fetch", function (event) {
   var req = event.request;
   if (req.mode !== "navigate" || req.method !== "GET") return;
@@ -86,6 +118,10 @@ export const PWA_JS = `
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(function () {});
   }
+
+  var avisos = document.getElementById("avisos");
+  var invite = document.getElementById("avisos-invitacion");
+  if (avisos || invite) setupAvisos(avisos, invite);
 
   var page = document.getElementById("instalar");
   if (!page) return;
@@ -122,5 +158,106 @@ export const PWA_JS = `
     show("instalar-ahora", false);
     show("instalada-ahora", true);
   });
+
+  // Notifications ("avisos"): the box on the admin home and the one-time invitation in the installed app.
+  function setupAvisos(box, invite) {
+    var ua = navigator.userAgent;
+    var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    var standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    var supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    var key = null;
+
+    var state = function (name) {
+      if (!box) return;
+      box.hidden = false;
+      Array.prototype.forEach.call(box.querySelectorAll("[data-estado]"), function (el) { el.hidden = el.getAttribute("data-estado") !== name; });
+    };
+    var say = function (text) { var m = box && box.querySelector("[data-mensaje]"); if (m) m.textContent = text || ""; };
+    var call = function (method, url, body) {
+      return fetch(url, { method: method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
+        .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
+    };
+    var keyBytes = function (k) {
+      var bin = atob(k.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((k.length + 3) % 4));
+      var out = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    };
+    var current = function () { return navigator.serviceWorker.ready.then(function (r) { return r.pushManager.getSubscription(); }); };
+    var dismissed = function () { try { return localStorage.getItem("avisos-invitacion") === "no"; } catch (e) { return false; } };
+
+    var refresh = function () {
+      if (Notification.permission === "denied") return state("bloqueado");
+      current().then(function (sub) {
+        if (sub && Notification.permission === "granted") {
+          state("encendido");
+          // Make sure the server has it, for whoever is signed in now.
+          call("POST", "/app/avisos", sub.toJSON()).catch(function () {});
+        } else state("apagado");
+      });
+    };
+
+    var enable = function () {
+      say("");
+      // Straight from the tap: iPhone only shows its question then.
+      Notification.requestPermission().then(function (permission) {
+        if (permission !== "granted") { if (invite) invite.hidden = true; refresh(); return; }
+        return navigator.serviceWorker.ready
+          .then(function (reg) {
+            return reg.pushManager.getSubscription().then(function (old) {
+              var fresh = function () { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) }); };
+              // A new subscription each time, so it always uses the current key.
+              return old ? old.unsubscribe().then(fresh, fresh) : fresh();
+            });
+          })
+          .then(function (sub) { return call("POST", "/app/avisos", sub.toJSON()); })
+          .then(function () {
+            if (invite) invite.hidden = true;
+            refresh();
+            say("¡Listo! Te avisaremos en este celular.");
+          });
+      }).catch(function () { if (invite) invite.hidden = true; state("error"); });
+    };
+
+    var disable = function () {
+      say("");
+      current().then(function (sub) {
+        if (!sub) return;
+        return call("DELETE", "/app/avisos", { endpoint: sub.endpoint }).catch(function () {}).then(function () { return sub.unsubscribe(); });
+      }).then(refresh, refresh);
+    };
+
+    var test = function (button) {
+      button.disabled = true;
+      say("Enviando…");
+      call("POST", "/app/avisos/prueba").then(function (r) {
+        say(r.sent ? "Enviado. Debería llegar en unos segundos." : "No se pudo enviar. Desactiva y vuelve a activar los avisos.");
+      }, function () { say("No se pudo enviar. Revisa tu conexión."); }).then(function () { button.disabled = false; });
+    };
+
+    document.addEventListener("click", function (event) {
+      var b = event.target.closest && event.target.closest("[data-accion]");
+      if (!b || !key) return;
+      var action = b.getAttribute("data-accion");
+      if (action === "activar") enable();
+      else if (action === "desactivar") disable();
+      else if (action === "prueba") test(b);
+      else if (action === "ahora-no") {
+        try { localStorage.setItem("avisos-invitacion", "no"); } catch (e) {}
+        invite.hidden = true;
+      }
+    });
+
+    if (!supported) { state(ios && !standalone ? "ios" : "no"); return; }
+    fetch("/app/avisos/clave", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || !j.publicKey) return; // not configured: everything stays hidden
+        key = j.publicKey;
+        if (box) refresh();
+        if (invite && standalone && Notification.permission === "default" && !dismissed()) invite.hidden = false;
+      })
+      .catch(function () {});
+  }
 })();
 `;

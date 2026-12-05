@@ -4,6 +4,7 @@ import { formatCents } from "../domain/money";
 import type { Period } from "../domain/dates";
 import { monthLower, monthTitle, dayShortYear } from "./format";
 import type { Viewer } from "../db/session";
+import { canRecord } from "../domain/roles";
 import { STYLES_HREF, PWA_SRC } from "./assets";
 
 export type Tab = "resumen" | "deptos" | "gastos" | "personal" | "usuarios" | "inicio" | "traspaso" | "directorio" | "instalar";
@@ -54,6 +55,12 @@ const icon = {
     <>
       <rect x="2" y="2" width="12" height="12" rx="3" />
       <path d="M8 5v6M5 8h6" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M4 11.5V7a4 4 0 018 0v4.5l1.2 1.3H2.8z" />
+      <path d="M6.5 14.2a1.6 1.6 0 003 0" />
     </>
   ),
   phone: (
@@ -253,6 +260,23 @@ export const Layout: FC<{
           </header>
         )}
         <div class="wrap" id="contenido">
+          {viewer && canRecord(viewer.role, viewer.handoverPending) && (
+            // Offered once, in the installed app, to whoever administers the building (/pwa.js decides when).
+            <section id="avisos-invitacion" class="card stack avisos-invite" aria-labelledby="avisos-invitacion-titulo" hidden>
+              <h2 id="avisos-invitacion-titulo">
+                <Icon name="bell" size={20} /> ¿Te avisamos de los pagos?
+              </h2>
+              <p>Te mandamos un aviso a este celular cuando haya un pago por hacer: el recibo de luz, el agua, el pago semanal…</p>
+              <div class="actions">
+                <button type="button" class="primary" data-accion="activar">
+                  Sí, avisarme
+                </button>
+                <button type="button" class="link-button" data-accion="ahora-no">
+                  Ahora no
+                </button>
+              </div>
+            </section>
+          )}
           {children}
         </div>
         {tab !== "instalar" && (

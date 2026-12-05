@@ -149,6 +149,27 @@ Use your email, and your apartment's number (1–10) in place of `N`. From then 
 
 Follow [import.md](import.md). It runs once, before anyone records anything in the app.
 
+## 9. Notifications
+
+The bill reminders on the admin's phone ([architecture.md](architecture.md#notifications)) need a pair of keys that sign them. Make them once:
+
+```sh
+npm run vapid-keys
+```
+
+It prints two lines, `VAPID_PUBLIC_KEY=…` and `VAPID_PRIVATE_KEY=…`. Save each as a secret of the Worker (Wrangler asks for the value: paste what comes after the `=`):
+
+```sh
+npx wrangler secret put VAPID_PUBLIC_KEY
+npx wrangler secret put VAPID_PRIVATE_KEY
+```
+
+Secrets take effect right away, without a deploy, and are never in the repository. Keep the private one only there: anyone with it could send notifications as the site. Don't make new keys unless you have to; everyone would have to turn notifications on again.
+
+The 9:00 schedule comes from `wrangler.toml` (`crons`) and is set up by the deploy. To check, open the installed app on your phone, go to Administrar → "Avisos en este celular", turn them on, and tap "Enviar aviso de prueba". The morning job's results show in the Worker's logs (Cloudflare → Workers & Pages → providencia-2682 → Logs) as "Avisos: …" on days with reminders.
+
+For local development, add the same two lines to `.dev.vars`, or another pair: phones can't receive from `localhost` anyway.
+
 ## Updating the live site
 
 For every change merged to `main`:

@@ -4,6 +4,7 @@ Maintenance fees and expenses for a 10-apartment building, replacing a Google Sh
 
 - **Public site, no login:** monthly report, each apartment's status and payment history (by apartment number), and the expense list with public labels.
 - **Installable:** neighbours can add it to their phone's home screen as an app (`/instalar`).
+- **Notifications:** the admin can get the bill reminders on their phone.
 - **Logged in:** tenants' and payees' names, private receipts, the Directorio, the Personal page, the building's funds, and, for whoever administers the building this year, the screens to record payments and expenses, pay recurring bills, change fees and hand over the role.
 
 Everything runs on Cloudflare's free plan: one Worker (TypeScript + [Hono](https://hono.dev)) serves the pages, D1 (SQLite) stores the data, R2 stores receipts and nightly backups, and Cloudflare Access handles login.
@@ -25,7 +26,7 @@ For a technical overview, start with [architecture](docs/architecture.md).
 
 | Path | What |
 | --- | --- |
-| `src/index.tsx` | The Worker: routes, middleware, the daily cron |
+| `src/index.tsx` | The Worker: routes, middleware, the daily jobs (charges and backup at 00:05, reminders at 9:00) |
 | `src/domain/` | Pure business rules: no I/O, fully unit-tested |
 | `src/db/` | D1 queries; every write is also logged in `audit_log` |
 | `src/views/` | Server-rendered pages (`hono/jsx`), styles and the small client script |
