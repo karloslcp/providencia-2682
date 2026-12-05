@@ -7,6 +7,7 @@ import type { Viewer } from "../db/session";
 import { Flash } from "./app";
 import { Icon, Layout, ReceiptBadge } from "./components";
 import { dayShortYear } from "./format";
+import { CLIENT_SRC } from "./assets";
 
 const firstLine = (s: string | null) => s?.split("\n")[0] ?? null;
 
@@ -75,7 +76,7 @@ export const DirectorioPage: FC<{ data: PublicData; viewer: Viewer; entries: Dir
       <p class="muted" id="sin-resultados" hidden>
         Nadie coincide con la búsqueda.
       </p>
-      <script src="/registro.js" defer />
+      <script src={CLIENT_SRC} defer />
     </main>
   </Layout>
 );

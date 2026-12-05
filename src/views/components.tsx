@@ -4,6 +4,7 @@ import { formatCents } from "../domain/money";
 import type { Period } from "../domain/dates";
 import { monthLower, monthTitle, dayShortYear } from "./format";
 import type { Viewer } from "../db/session";
+import { STYLES_HREF, PWA_SRC } from "./assets";
 
 export type Tab = "resumen" | "deptos" | "gastos" | "personal" | "usuarios" | "inicio" | "traspaso" | "directorio" | "instalar";
 
@@ -176,11 +177,11 @@ export const Layout: FC<{
         <meta name="theme-color" content="#0E5A60" />
         <meta name="apple-mobile-web-app-title" content="Provi 2682" />
         <meta name="mobile-web-app-capable" content="yes" />
-        <script src="/pwa.js" defer />
+        <script src={PWA_SRC} defer />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&display=swap" />
-        <link rel="stylesheet" href="/styles.css" />
+        <link rel="stylesheet" href={STYLES_HREF} />
       </head>
       <body>
         <a class="skip" href="#contenido">Ir al contenido</a>

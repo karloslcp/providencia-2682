@@ -40,7 +40,8 @@ describe("installing as an app", () => {
     expect(page).toContain('id="pasos-iphone"');
     expect(page).toContain('id="pasos-android"');
     expect(page).toContain('rel="manifest"');
-    expect(page).toContain('src="/pwa.js"');
+    expect(page).toMatch(/src="\/pwa\.js\?v=[0-9a-z]+"/);
+    expect(page).toMatch(/href="\/styles\.css\?v=[0-9a-z]+"/);
     expect(page).not.toContain('class="install-link"');
   });
 

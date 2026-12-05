@@ -7,6 +7,7 @@ import type { Viewer } from "../db/session";
 import { Flash } from "./app";
 import { Layout } from "./components";
 import { dayLong, dayShortYear } from "./format";
+import { CLIENT_SRC } from "./assets";
 
 const cents = (c: number) => (c / 100).toFixed(2);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -191,7 +192,7 @@ export const TraspasoPage: FC<{
               <button class="secondary" type="submit" name="accion" value="guardar">
                 Guardar borrador
               </button>
-              <script src="/registro.js" defer />
+              <script src={CLIENT_SRC} defer />
             </form>
             {h && <CancelForm id={h.id} />}
           </>

@@ -10,6 +10,7 @@ import { ReceiptPicker } from "./receipts";
 import { Icon, Layout } from "./components";
 import { LockedNote, VoidForm } from "./record";
 import { dayLong, dayShortYear, MONTH_NAMES } from "./format";
+import { CLIENT_SRC } from "./assets";
 
 const SIZE = (b: number) => (b > 1_000_000 ? `${(b / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1000))} KB`);
 
@@ -147,7 +148,7 @@ export const ExpensePage: FC<{
         </section>
         {canRecord && <VoidForm action={`/app/gastos/${e.id}/anular`} what="este gasto" />}
         {locked && !voided && info && <LockedNote recordedBy={info.recordedBy} recordedByEmail={info.recordedByEmail} what="gasto" viewerEmail={viewer.email} />}
-        <script src="/registro.js" defer />
+        <script src={CLIENT_SRC} defer />
       </main>
     </Layout>
   );

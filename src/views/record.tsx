@@ -12,6 +12,7 @@ import type { PaymentPreview, ResumenModel } from "./model";
 import { BillsSection, type DueBill } from "./recurring";
 import type { ReturnTo } from "./nav";
 import { ReceiptPicker } from "./receipts";
+import { CLIENT_SRC } from "./assets";
 
 export const PausedNotice: FC = () => (
   <p class="notice err" role="alert">
@@ -169,7 +170,7 @@ export const InicioPage: FC<{
           )}
         </section>
 
-        <script src="/registro.js" defer />
+        <script src={CLIENT_SRC} defer />
         <MoreOptions viewer={viewer} />
       </main>
     </Layout>
@@ -248,7 +249,7 @@ export const PagoPage: FC<{
           Los pagos no se borran: si hay un error, se anulan con un motivo y queda registrado quién lo hizo.
         </p>
       </form>
-      <script src="/registro.js" defer />
+      <script src={CLIENT_SRC} defer />
     </main>
   </Layout>
 );
@@ -382,7 +383,7 @@ export const GastoPage: FC<{
           Registrar gasto
         </button>
       </form>
-      <script src="/registro.js" defer />
+      <script src={CLIENT_SRC} defer />
     </main>
   </Layout>
 );

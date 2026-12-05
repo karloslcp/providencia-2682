@@ -53,6 +53,8 @@ flowchart LR
 
 Plus `/favicon.svg`, `/favicon.png`, `/favicon.ico`, `/apple-touch-icon.png`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable.png` (the building icon, `src/views/icon.ts`), `/manifest.webmanifest`, `/sw.js`, `/pwa.js`, `/qr.svg`, `/registro.js`, `/styles.css`, `/robots.txt` (nothing is indexed) and `/health`.
 
+Pages link the stylesheet and scripts with a version made from their content (`/styles.css?v=…`, `src/views/assets.ts`). Versioned requests are cached for a year, so a deploy that changes them reaches every phone on its next page load, including the installed app.
+
 ### The report to share
 
 `/app/reporte` (`src/views/report.tsx`) is a standalone page, without the app's header and tabs, laid out to print on letter paper or save as PDF from the browser's print dialog. It shows the same figures as the Resumen for one month (by default the last closed one): funds, each apartment's status and what it paid, expenses by category and in detail, and the Cambios del mes. It never shows names. The footer, at the end of the last page, has the site's address and QR code and says how to get access; on a phone screen the code is hidden. It shows the funds, so it's only for logged-in users; whoever shares it decides who sees it.
