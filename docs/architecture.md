@@ -39,13 +39,14 @@ flowchart LR
 | Public | Logged in (`/app/…`) | What |
 | --- | --- | --- |
 | `/` | `/app/` | Resumen: the month's report, apartments' status, Cambios del mes, with arrows to other months |
-| `/deptos`, `/deptos/N` | `/app/deptos`, `/app/deptos/N` | Every apartment's status; one apartment's charges and payments |
-| `/gastos` | `/app/gastos`, `/app/gastos/ID` | Expenses by month; one expense with its receipts |
+| `/deptos`, `/deptos/N` | `/app/deptos`, `/app/deptos/N` | Every apartment's status; one apartment's charges and payments. Whoever can record also sees "Registrar pago de cuota" (on an apartment's page, with that apartment already chosen) |
+| `/gastos` | `/app/gastos`, `/app/gastos/ID` | Expenses by month; one expense with its receipts. Whoever can record also sees "Registrar gasto" |
 | `/directorio` | `/app/directorio`, `/app/directorio/ID` | Public: a page inviting to log in. Logged in: contacts, "Frecuentes" first, and each payee's profile and jobs |
 | | `/app/reporte?mes=YYYY-MM` | The monthly report as a printable document to share (below) |
 | | `/app/personal` | The cleaning person's weekly pay and labour benefits |
-| | `/app/inicio` | Admin home: Por pagar, Registrar pago and gasto, and "Más opciones": Reporte del mes, Cuotas, Pagos recurrentes, Directorio, Suplentes and Traspaso (term holder or Superadmin), Personal, Usuarios (Superadmin), Cartel con QR |
+| | `/app/inicio` | Admin home: Por pagar, Registrar pago and gasto (also on the Deptos and Gastos tabs), and "Más opciones": Reporte del mes, Cuotas, Pagos recurrentes, Directorio, Suplentes and Traspaso (term holder or Superadmin), Personal, Usuarios (Superadmin), Cartel con QR |
 | `/cartel` | | Letter-size poster for the lobby with the site's QR code |
+| | `/app/pagos/nuevo`, `/app/gastos/nuevo` | The forms to record. `?volver=` says which page opened them (the admin home, Deptos, an apartment, Gastos): the form's back link goes there, and so does a saved payment, with its confirmation; a saved expense opens the expense. Only those pages are accepted (`src/views/nav.ts`); anything else means the admin home |
 | `/instalar` | `/app/instalar` | How to install the site as an app on the phone (below) |
 | `/abrir` | | Where the installed app opens: the logged-in home with a working session, the public one otherwise |
 | `/sin-conexion` | | Shown by the service worker when a page can't load |

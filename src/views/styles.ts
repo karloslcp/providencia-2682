@@ -167,6 +167,8 @@ details.note>summary{list-style:none;cursor:pointer;color:var(--brand);font-weig
 dd.masked{justify-content:flex-end;gap:6px}
 a.unlock{display:flex;align-items:center;gap:8px;margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--brand-tint);color:var(--brand);font-weight:600;text-decoration:none}
 a.btn.primary-btn{background:var(--brand);color:#fff;border-color:var(--brand);font-weight:700}
+a.btn.record-btn{min-height:56px;gap:10px;font-size:1.05rem}
+a.btn.record-btn:hover{color:#fff;background:var(--brand-dark)}
 .session-links a svg{margin-right:4px;vertical-align:-2px}
 /* The whole row opens the record: the link stretches over its row, so the look stays the same. */
 li:has(a.row-link){position:relative;cursor:pointer}
