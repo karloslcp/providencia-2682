@@ -88,9 +88,10 @@ The summary lists, newest first, what changed that month without anyone writing 
 Bills that repeat (weekly pay, water every two months, electricity) have a next due date and a reminder window:
 
 - **Next due date:** weekly ones add 7 days × `every`; monthly ones add months and keep the first due date's day, clamped to short months (the 31st becomes the 30th or the 28th, then back to the 31st).
-- **"Por pagar":** a bill appears on the admin home `remind_days_before` days before its due date. Overdue ones come first.
+- **"Por pagar":** a bill appears `remind_days_before` days before its due date, on the admin home and, for whoever can record, at the top of Gastos (on the current month only). Overdue ones come first. Each card has a "Registrar pago" button that opens its form; paying or skipping returns to the list it was on.
 - **Amount:** fixed, or asked each time, or (for the cleaning person) the weekly pay in force on the due date × `every`.
 - **Paying it** records an expense linked to that occurrence and moves the bill to its next date, in one transaction. The form carries the due date it was shown for, so a double tap or an old page can't pay the next one by mistake.
+- **From "Registrar gasto":** when the payee and category chosen are those of a bill in "Por pagar", the form says so ("Es el pago pendiente …", ticked) and fills in the expected amount and the bill's description. Saved that way, it's recorded as that bill's payment, the same as from its card. If the bill was paid meanwhile or no longer matches, it's saved as an ordinary expense. With two bills for the same payee and category, the one due first is offered.
 - **"Omitir este pago"** records a public reason instead, and also moves the bill on.
 - **Voiding** the latest payment of a bill puts that occurrence back on the list.
 - **"Repetir este gasto"**, on an expense, opens the form for a new recurring bill prefilled from it: payee, category, description and a fixed amount, with the first due date a month after it was paid (moved forward past today). It doesn't change the original expense.

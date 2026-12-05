@@ -8,6 +8,8 @@ import { apartmentRows, deptoModel, gastosModel, pickPeriod, resumenModel } from
 import { returnTo, withOk } from "../src/views/nav";
 import { DeptoPage, DeptosPage, GastosPage, ResumenPage } from "../src/views/pages";
 import { PayeePage } from "../src/views/directory";
+import { GastoPage } from "../src/views/record";
+import type { DueBill } from "../src/views/recurring";
 
 const TODAY = "2026-11-29";
 
@@ -262,5 +264,35 @@ describe("recording from the tabs", () => {
     const payees = [{ id: 7, name: "Plomería Pérez" }];
     expect(returnTo("/app/directorio/7", [], payees)).toEqual({ href: "/app/directorio/7", label: "Plomería Pérez", tab: "directorio" });
     expect(returnTo("/app/directorio/8", [], payees).href).toBe("/app/inicio");
+  });
+
+  const AGUA: DueBill = {
+    bill: {
+      id: 4, title: "SIAPA", publicDescription: "SIAPA – Agua", payeeId: 9, payeeName: "SIAPA", publicLabel: "SIAPA", categoryId: 3,
+      employeeId: null, amountCents: null, nextDueOn: "2026-12-02", remindDaysBefore: 3, active: true, every: 2, unit: "month", startsOn: "2026-02-02",
+    },
+    state: { kind: "overdue", daysLate: 3 },
+    expectedCents: null,
+  };
+
+  it("Gastos shows Por pagar to whoever can pay, returning there", async () => {
+    const g = gastosModel(fixture(), "2026-11", TODAY, null);
+    const page = await html(<GastosPage data={fixture()} today={TODAY} host="" m={g} viewer={ADMIN} priv={PRIV} canRecord due={[AGUA]} />);
+    expect(page).toContain('id="por-pagar"');
+    expect(page).toContain('action="/app/recurrentes/4/pagar"');
+    expect(page).toContain('name="volver" value="/app/gastos"');
+    expect(page).toContain("Registrar pago");
+    expect(await html(<GastosPage data={fixture()} today={TODAY} host="" m={g} viewer={ADMIN} priv={PRIV} canRecord due={[]} />)).not.toContain(
+      'id="por-pagar"',
+    );
+  });
+
+  it("the expense form carries the pending bills, off until the payee and category match", async () => {
+    const options = { apartments: [], categories: [{ id: 3, name: "Agua" }], payees: [], earliest: "2025-11-01" } as never;
+    const page = await html(
+      <GastoPage data={fixture()} viewer={ADMIN} options={options} todayIso={TODAY} values={{}} back={returnTo("/app/gastos")} due={[AGUA]} />,
+    );
+    expect(page).toMatch(/class="due-match" data-payee="9" data-cat="3"[^>]*hidden/);
+    expect(page).toMatch(/name="recurrente" value="4:2026-12-02" checked="" disabled=""/);
   });
 });

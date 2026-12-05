@@ -17,15 +17,24 @@ export interface DueBill {
   expectedCents: number | null;
 }
 
-const stateText = (s: DueBill["state"]) =>
+export const stateText = (s: DueBill["state"]) =>
   s.kind === "overdue"
     ? `Vencido hace ${s.daysLate} ${s.daysLate === 1 ? "día" : "días"}`
     : s.kind === "due-today"
       ? "Vence hoy"
       : `Vence en ${s.daysLeft} ${s.daysLeft === 1 ? "día" : "días"}`;
 
-/** "Por pagar" on the admin home: read-only cards, the most urgent first. Tapping one opens its form; only one is open at a time. */
-export const BillsSection: FC<{ due: DueBill[]; todayIso: IsoDate; canRecord: boolean }> = ({ due, todayIso, canRecord }) => (
+/**
+ * "Por pagar", on the admin home and on Gastos: cards, the most urgent first,
+ * each with a "Registrar pago" button that opens its form (only one at a
+ * time). back: the page to return to after paying or skipping.
+ */
+export const BillsSection: FC<{ due: DueBill[]; todayIso: IsoDate; canRecord: boolean; back?: string }> = ({
+  due,
+  todayIso,
+  canRecord,
+  back = "/app/inicio",
+}) => (
   <section class="stack" aria-labelledby="por-pagar" id="por-pagar-lista">
     <div class="row">
       <h2 id="por-pagar">Por pagar</h2>
@@ -48,21 +57,22 @@ export const BillsSection: FC<{ due: DueBill[]; todayIso: IsoDate; canRecord: bo
             </div>
             <div class="bill-amount">
               {expectedCents === null ? <span class="small muted">Monto variable</span> : <b class="num">{formatCents(expectedCents)}</b>}
-              {canRecord && (
-                <span class="bill-open" aria-hidden="true">
-                  <Icon name="chevron" size={18} />
-                </span>
-              )}
             </div>
           </div>
         );
         if (!canRecord) return <article class={`card bill${state.kind === "overdue" ? " overdue" : ""}`}>{head}</article>;
         return (
           <details class={`card bill${state.kind === "overdue" ? " overdue" : ""}`} name="por-pagar">
-            <summary>{head}</summary>
+            <summary>
+              {head}
+              <span class="bill-cta">
+                <Icon name="wallet" size={18} /> Registrar pago
+              </span>
+            </summary>
             <div class="bill-body stack">
               <form method="post" action={`/app/recurrentes/${bill.id}/pagar`} enctype="multipart/form-data" class="stack">
                 <input type="hidden" name="vence" value={bill.nextDueOn} />
+                <input type="hidden" name="volver" value={back} />
                 <div class="grid2">
                   <label class="field">
                     Monto
@@ -89,6 +99,7 @@ export const BillsSection: FC<{ due: DueBill[]; todayIso: IsoDate; canRecord: bo
                 <summary class="button-like">Omitir este pago</summary>
                 <form method="post" action={`/app/recurrentes/${bill.id}/omitir`} class="stack" style="margin-top:12px">
                   <input type="hidden" name="vence" value={bill.nextDueOn} />
+                  <input type="hidden" name="volver" value={back} />
                   <label class="field">
                     ¿Por qué no se paga esta vez? <span class="small muted" style="font-weight:400">(todos los vecinos lo verán)</span>
                     <input name="motivo" required minlength={5} maxlength={280} placeholder="Vacaciones, el recibo llegó en ceros…" />

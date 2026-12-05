@@ -60,16 +60,16 @@ const isUniqueViolation = (e: unknown) => /UNIQUE constraint failed/i.test(Strin
  * date, in one transaction. The unique index on (bill, due date) turns a
  * double tap into a friendly error instead of a second payment.
  */
-export async function payOccurrence(db: D1Database, by: Viewer, bill: RecurringBill, o: OccurrenceInput): Promise<number> {
+export async function payOccurrence(db: D1Database, by: Viewer, bill: RecurringBill, o: OccurrenceInput, internalNote: string | null = null): Promise<number> {
   const next = nextDue(o.dueOn, bill);
   try {
     const [inserted] = await db.batch([
       db
         .prepare(
-          `INSERT INTO expenses (spent_on, category_id, payee_id, employee_id, recurring_expense_id, due_on, amount_cents, public_description, recorded_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+          `INSERT INTO expenses (spent_on, category_id, payee_id, employee_id, recurring_expense_id, due_on, amount_cents, public_description, internal_note, recorded_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         )
-        .bind(o.spentOn, bill.categoryId, bill.payeeId, bill.employeeId, bill.id, o.dueOn, o.amountCents, bill.publicDescription, by.email),
+        .bind(o.spentOn, bill.categoryId, bill.payeeId, bill.employeeId, bill.id, o.dueOn, o.amountCents, bill.publicDescription, internalNote, by.email),
       db.prepare("UPDATE recurring_expenses SET next_due_on = ? WHERE id = ? AND next_due_on = ?").bind(next, bill.id, o.dueOn),
       audit(db, by.email, "pay", "recurring_expenses", String(bill.id), { nextDueOn: o.dueOn }, { ...o, nextDueOn: next }),
     ]);
