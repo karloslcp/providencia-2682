@@ -8,6 +8,8 @@ import { Icon, Layout, MonthSwitcher, StatusPill, statusDetail, ReceiptBadge } f
 import { dayLong, dayShort, dayShortYear, monthShort } from "./format";
 import type { ApartmentRow, DeptoModel, GastosModel, ResumenModel } from "./model";
 import { Flash } from "./app";
+import { BillsSection, type DueBill } from "./recurring";
+import { CLIENT_SRC } from "./assets";
 
 /**
  * viewer and priv are set only under /app, after login. canRecord: whoever
@@ -344,14 +346,31 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, view
   );
 };
 
-export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m, viewer, priv, canRecord }) => {
+export const GastosPage: FC<Common & { m: GastosModel; due?: DueBill[]; error?: string }> = ({
+  data,
+  today,
+  m,
+  viewer,
+  priv,
+  canRecord,
+  due = [],
+  ok,
+  error,
+}) => {
   const root = viewer ? "/app" : "";
   const base = m.categoryId === null ? `${root}/gastos` : `${root}/gastos?categoria=${m.categoryId}`;
   const mes = `mes=${m.nav.period}`;
   return (
     <Layout title="Gastos" tab="gastos" buildingName={data.buildingName} term={data.term} viewer={viewer}>
       <main>
+        <Flash ok={ok} error={error} />
         {canRecord && <RecordButton href="/app/gastos/nuevo?volver=/app/gastos" icon="receipt" label="Registrar gasto" />}
+        {canRecord && due.length > 0 && (
+          <>
+            <BillsSection due={due} todayIso={today} canRecord back="/app/gastos" />
+            <script src={CLIENT_SRC} defer />
+          </>
+        )}
         <MonthSwitcher
           base={base}
           period={m.nav.period}

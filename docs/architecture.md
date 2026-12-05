@@ -40,7 +40,7 @@ flowchart LR
 | --- | --- | --- |
 | `/` | `/app/` | Resumen: the month's report, apartments' status, Cambios del mes, with arrows to other months |
 | `/deptos`, `/deptos/N` | `/app/deptos`, `/app/deptos/N` | Every apartment's status; one apartment's charges and payments. Whoever can record also sees "Registrar pago de cuota" (on an apartment's page, with that apartment already chosen) |
-| `/gastos` | `/app/gastos`, `/app/gastos/ID` | Expenses by month; one expense with its receipts. Whoever can record also sees "Registrar gasto" |
+| `/gastos` | `/app/gastos`, `/app/gastos/ID` | Expenses by month; one expense with its receipts. Whoever can record also sees "Registrar gasto" and, on the current month, "Por pagar" |
 | `/directorio` | `/app/directorio`, `/app/directorio/ID` | Public: a page inviting to log in. Logged in: contacts, "Frecuentes" first, and each payee's profile and jobs. Whoever can record also sees "Registrar pago a …" on a profile |
 | | `/app/reporte?mes=YYYY-MM` | The monthly report as a printable document to share (below) |
 | | `/app/personal` | The cleaning person's weekly pay and labour benefits |

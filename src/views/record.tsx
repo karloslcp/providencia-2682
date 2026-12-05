@@ -9,7 +9,7 @@ import { Flash } from "./app";
 import { Icon, Layout, StatusPill, statusDetail, type IconName } from "./components";
 import { dayLong, dayShortYear, monthLower } from "./format";
 import type { PaymentPreview, ResumenModel } from "./model";
-import { BillsSection, type DueBill } from "./recurring";
+import { BillsSection, stateText, type DueBill } from "./recurring";
 import type { ReturnTo } from "./nav";
 import { ReceiptPicker } from "./receipts";
 import { CLIENT_SRC } from "./assets";
@@ -283,8 +283,10 @@ export const GastoPage: FC<{
   todayIso: IsoDate;
   values: Record<string, string>;
   back: ReturnTo;
+  /** Bills in "Por pagar": if the payee and category match one, the form offers to record it as that payment. */
+  due?: DueBill[];
   error?: string;
-}> = ({ data, viewer, options, todayIso, values, back, error }) => (
+}> = ({ data, viewer, options, todayIso, values, back, due = [], error }) => (
   <Layout title="Registrar gasto" tab={back.tab} buildingName={data.buildingName} term={data.term} viewer={viewer}>
     <main>
       <a href={back.href}>‹ {back.label}</a>
@@ -350,6 +352,28 @@ export const GastoPage: FC<{
             </div>
           </details>
         </fieldset>
+
+        {due.map(({ bill, state, expectedCents }) => (
+          // Shown by registro.js when the chosen payee and category are this bill's; disabled (not sent) otherwise.
+          <div
+            class="due-match"
+            data-payee={String(bill.payeeId)}
+            data-cat={String(bill.categoryId)}
+            data-desc={bill.publicDescription}
+            data-monto={expectedCents === null ? "" : (expectedCents / 100).toFixed(2)}
+            hidden
+          >
+            <label class="choice wrap">
+              <input type="checkbox" name="recurrente" value={`${bill.id}:${bill.nextDueOn}`} checked disabled />
+              <span>
+                <b>Es el pago pendiente “{bill.title}”</b>
+                <span class="small block">
+                  {stateText(state)}. Se quitará de Por pagar.
+                </span>
+              </span>
+            </label>
+          </div>
+        ))}
 
         <div class="grid2">
           <label class="field">

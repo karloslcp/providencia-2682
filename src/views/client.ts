@@ -64,6 +64,25 @@ export const CLIENT_JS = `
       all.textContent = shown === 0 ? "Elegir de la lista completa" : "Ver a todos (" + (shown + hiddenCount) + ")";
     };
 
+    // A bill in "Por pagar" for this payee and category: offer to record it as that payment.
+    var matches = Array.prototype.slice.call(gasto.querySelectorAll(".due-match"));
+    var matchDue = function () {
+      var cat = checked("categoria");
+      var who = nuevo.open ? "" : checked("beneficiario");
+      var found = false;
+      matches.forEach(function (m) {
+        var on = !found && !!cat && !!who && m.dataset.payee === who && m.dataset.cat === cat;
+        if (on) found = true;
+        m.hidden = !on;
+        var box = m.querySelector("input");
+        box.disabled = !on;
+        if (on && box.checked) {
+          if (m.dataset.monto && !gasto.monto.value) gasto.monto.value = m.dataset.monto;
+          if (!gasto.descripcion.value || gasto.descripcion.value === lastAuto) { gasto.descripcion.value = m.dataset.desc; lastAuto = m.dataset.desc; }
+        }
+      });
+    };
+
     var render = function () {
       var esNuevo = nuevo.open;
       var sel = gasto.querySelector('input[name="beneficiario"]:checked');
@@ -80,6 +99,7 @@ export const CLIENT_JS = `
         var d = t.parentNode.dataset.desc || "";
         if (d && (!gasto.descripcion.value || gasto.descripcion.value === lastAuto)) { gasto.descripcion.value = d; lastAuto = d; }
       }
+      if (t.name === "categoria" || t.name === "beneficiario" || t.name === "recurrente") matchDue();
       render();
     });
     gasto.addEventListener("input", render);
@@ -89,9 +109,11 @@ export const CLIENT_JS = `
       else if (nuevoRadio.checked) nuevoRadio.checked = false;
       gasto.nuevo_nombre.required = nuevo.open;
       filter();
+      matchDue();
       render();
     });
     filter();
+    matchDue();
     render();
   }
 

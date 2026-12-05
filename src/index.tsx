@@ -267,7 +267,23 @@ app.get("/app/gastos", async (c) => {
   const t = today(c.env);
   const m = gastosModel(data, pickPeriod(c.req.query("mes"), data, t), t, categoryParam(c.req.query("categoria")));
   const v = c.get("viewer");
-  return c.html(<GastosPage data={data} priv={priv} viewer={v} today={t} host="" m={m} canRecord={canRecord(v.role, v.handoverPending)} />);
+  const canPay = canRecord(v.role, v.handoverPending);
+  // "Por pagar" belongs to now: only on this month's page, for whoever can pay.
+  const due = canPay && m.nav.isCurrent ? await dueBills(c.env.DB, t) : [];
+  return c.html(
+    <GastosPage
+      data={data}
+      priv={priv}
+      viewer={v}
+      today={t}
+      host=""
+      m={m}
+      canRecord={canPay}
+      due={due}
+      ok={c.req.query("ok")}
+      error={c.req.query("error")}
+    />,
+  );
 });
 
 app.get("/app/gastos/:id{[0-9]+}", async (c) => {
@@ -484,13 +500,14 @@ app.get("/app/gastos/nuevo", recorder, async (c) => {
         ...(payee.lastDescription ? { descripcion: payee.lastDescription } : {}),
       }
     : {};
-  return c.html(<GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={today(c.env)} values={values} back={back} />);
+  const due = await dueBills(c.env.DB, today(c.env));
+  return c.html(<GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={today(c.env)} values={values} back={back} due={due} />);
 });
 
 app.post("/app/gastos/nuevo", recorder, async (c) => {
   const t = today(c.env);
   const { form, files } = await formOf(c);
-  const [data, options] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB)]);
+  const [data, options, recurring] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB), loadRecurring(c.env.DB)]);
   let id: number;
   try {
     const e = validateExpense(form, {
@@ -500,11 +517,29 @@ app.post("/app/gastos/nuevo", recorder, async (c) => {
       earliest: options.earliest,
     });
     checkFiles(files);
-    id = await recordExpense(c.env.DB, c.get("viewer"), e, options);
+    // "Es el pago pendiente …" ticked: record it as that bill's payment, so it leaves "Por pagar". Only if it still
+    // matches (same payee and category, still due on that date); otherwise it's an ordinary expense.
+    const [billId, dueOn] = (form.recurrente ?? "").split(":");
+    const bill = recurring.bills.find(
+      (b) => b.active && String(b.id) === billId && b.nextDueOn === dueOn && "id" in e.payee && b.payeeId === e.payee.id && b.categoryId === e.categoryId,
+    );
+    id = bill
+      ? await payOccurrence(c.env.DB, c.get("viewer"), bill, { dueOn: bill.nextDueOn, spentOn: e.spentOn, amountCents: e.amountCents }, e.internalNote)
+      : await recordExpense(c.env.DB, c.get("viewer"), e, options);
   } catch (e) {
     if (!(e instanceof FormError)) throw e;
+    const due = billsToShow(recurring.bills, t).map((d) => ({ ...d, expectedCents: expectedFor(recurring, d.bill) }));
     return c.html(
-      <GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={t} values={form} back={returnTo(form.volver, data.apartments, options.payees)} error={e.message} />,
+      <GastoPage
+        data={data}
+        viewer={c.get("viewer")}
+        options={options}
+        todayIso={t}
+        values={form}
+        back={returnTo(form.volver, data.apartments, options.payees)}
+        due={due}
+        error={e.message}
+      />,
       400,
     );
   }
@@ -554,8 +589,15 @@ app.post("/app/gastos/:id{[0-9]+}/anular", recorder, async (c) => {
 const expectedFor = (state: RecurringState, bill: RecurringBill) => expectedAmount(bill, weeklySalaryFor(state, bill));
 const earliestDate = async (db: D1Database) =>
   String((await db.prepare("SELECT opening_date FROM settings WHERE id = 1").first<{ opening_date: string }>())?.opening_date ?? "2000-01-01");
-const backToInicio = (c: Context<AppEnv>, key: "ok" | "error", message: string) =>
-  c.redirect(`/app/inicio?${key}=${encodeURIComponent(message)}#por-pagar`, 303);
+/** The bills shown in "Por pagar" today, with the amount each is expected to be. */
+async function dueBills(db: D1Database, t: IsoDate) {
+  const recurring = await loadRecurring(db);
+  return billsToShow(recurring.bills, t).map((d) => ({ ...d, expectedCents: expectedFor(recurring, d.bill) }));
+}
+
+/** After paying or skipping a bill: back to the "Por pagar" list it came from (the admin home or Gastos). */
+const backToBills = (c: Context<AppEnv>, volver: string | undefined, key: "ok" | "error", message: string) =>
+  c.redirect(`${returnTo(volver).href}?${key}=${encodeURIComponent(message)}#por-pagar`, 303);
 /** Admin pages a tenant without the role has no use for. */
 const notVecino = async (c: Context<AppEnv>, next: () => Promise<void>) => {
   if (c.get("viewer").role === "vecino") return c.redirect("/app/", 303);
@@ -567,7 +609,7 @@ app.post("/app/recurrentes/:id{[0-9]+}/pagar", recorder, async (c) => {
   const { form, files } = await formOf(c);
   const recurring = await loadRecurring(c.env.DB);
   const bill = recurring.bills.find((b) => b.id === Number(c.req.param("id")) && b.active);
-  if (!bill) return backToInicio(c, "error", "Ese pago recurrente no existe o está pausado.");
+  if (!bill) return backToBills(c, form.volver, "error", "Ese pago recurrente no existe o está pausado.");
   let id: number;
   try {
     const o = validateOccurrence(form, { nextDueOn: bill.nextDueOn, expected: expectedFor(recurring, bill), today: t, earliest: await earliestDate(c.env.DB) });
@@ -575,7 +617,7 @@ app.post("/app/recurrentes/:id{[0-9]+}/pagar", recorder, async (c) => {
     id = await payOccurrence(c.env.DB, c.get("viewer"), bill, o);
   } catch (e) {
     if (!(e instanceof FormError)) throw e;
-    return backToInicio(c, "error", e.message);
+    return backToBills(c, form.volver, "error", e.message);
   }
   try {
     await addAttachments(c.env.DB, c.env.RECEIPTS, c.get("viewer"), id, files);
@@ -583,14 +625,14 @@ app.post("/app/recurrentes/:id{[0-9]+}/pagar", recorder, async (c) => {
     console.error(`Comprobantes del gasto ${id}: ${(err as Error).message}`);
     return c.redirect(`/app/gastos/${id}?error=${encodeURIComponent("El pago se guardó, pero el recibo no se pudo subir. Inténtalo de nuevo aquí.")}`, 303);
   }
-  return backToInicio(c, "ok", `Registrado: ${bill.title}.`);
+  return backToBills(c, form.volver, "ok", `Registrado: ${bill.title}.`);
 });
 
 app.post("/app/recurrentes/:id{[0-9]+}/omitir", recorder, async (c) => {
   const { form } = await formOf(c);
   const recurring = await loadRecurring(c.env.DB);
   const bill = recurring.bills.find((b) => b.id === Number(c.req.param("id")) && b.active);
-  if (!bill) return backToInicio(c, "error", "Ese pago recurrente no existe o está pausado.");
+  if (!bill) return backToBills(c, form.volver, "error", "Ese pago recurrente no existe o está pausado.");
   try {
     if (form.vence !== bill.nextDueOn) throw new FormError("Ese pago ya se había registrado. Revisa la lista de nuevo.");
     let reason: string;
@@ -602,9 +644,9 @@ app.post("/app/recurrentes/:id{[0-9]+}/omitir", recorder, async (c) => {
     await skipOccurrence(c.env.DB, c.get("viewer"), bill, bill.nextDueOn, reason);
   } catch (e) {
     if (!(e instanceof FormError)) throw e;
-    return backToInicio(c, "error", e.message);
+    return backToBills(c, form.volver, "error", e.message);
   }
-  return backToInicio(c, "ok", `Pago omitido: ${bill.title}.`);
+  return backToBills(c, form.volver, "ok", `Pago omitido: ${bill.title}.`);
 });
 
 app.get("/app/recurrentes", notVecino, async (c) => {
