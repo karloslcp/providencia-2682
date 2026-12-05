@@ -4,8 +4,9 @@ import type { Viewer } from "../src/db/session";
 import { formatCents } from "../src/domain/money";
 import type { PublicData } from "../src/db/public";
 import { dayShort, monthTitle, periodRange } from "../src/views/format";
-import { deptoModel, gastosModel, pickPeriod, resumenModel } from "../src/views/model";
-import { DeptoPage, GastosPage, ResumenPage } from "../src/views/pages";
+import { apartmentRows, deptoModel, gastosModel, pickPeriod, resumenModel } from "../src/views/model";
+import { returnTo, withOk } from "../src/views/nav";
+import { DeptoPage, DeptosPage, GastosPage, ResumenPage } from "../src/views/pages";
 
 const TODAY = "2026-11-29";
 
@@ -200,5 +201,44 @@ describe("funds on the public summary", () => {
     expect(publicPage).toContain("Los fondos se ven al iniciar sesión");
     // What came in and went out this month stays public.
     expect(publicPage).toContain(formatCents(m.report.gastosCents));
+  });
+});
+
+describe("recording from the tabs", () => {
+  const ADMIN: Viewer = { ...VIEWER, email: "admin@example.com", role: "administracion", holdsTerm: true };
+
+  it("shows the buttons only to whoever can record", async () => {
+    const rows = apartmentRows(fixture(), "2026-11", TODAY);
+    const admin = await html(<DeptosPage data={fixture()} today={TODAY} host="" rows={rows} viewer={ADMIN} priv={PRIV} canRecord />);
+    expect(admin).toContain('href="/app/pagos/nuevo?volver=/app/deptos"');
+    const neighbour = await html(<DeptosPage data={fixture()} today={TODAY} host="" rows={rows} viewer={VIEWER} priv={PRIV} canRecord={false} />);
+    expect(neighbour).not.toContain("/app/pagos/nuevo");
+    const publicPage = await html(<DeptosPage data={fixture()} today={TODAY} host="" rows={rows} />);
+    expect(publicPage).not.toContain("/app/pagos/nuevo");
+
+    const g = gastosModel(fixture(), "2026-11", TODAY, null);
+    expect(await html(<GastosPage data={fixture()} today={TODAY} host="" m={g} viewer={ADMIN} priv={PRIV} canRecord />)).toContain(
+      'href="/app/gastos/nuevo?volver=/app/gastos"',
+    );
+    expect(await html(<GastosPage data={fixture()} today={TODAY} host="" m={g} viewer={VIEWER} priv={PRIV} />)).not.toContain("/app/gastos/nuevo");
+  });
+
+  it("an apartment's page opens the form with that apartment chosen", async () => {
+    const m = deptoModel(fixture(), 2, TODAY)!;
+    const page = await html(<DeptoPage data={fixture()} today={TODAY} host="" m={m} viewer={ADMIN} priv={PRIV} canRecord ok="Pago registrado." />);
+    expect(page).toContain("/app/pagos/nuevo?depto=2&amp;volver=/app/deptos/2");
+    expect(page).toContain("Registrar pago de Depto 2");
+    expect(page).toContain("Pago registrado.");
+  });
+
+  it("goes back only to the pages it knows", () => {
+    const apts = fixture().apartments;
+    expect(returnTo("/app/deptos", apts)).toEqual({ href: "/app/deptos", label: "Departamentos", tab: "deptos" });
+    expect(returnTo("/app/deptos/2", apts)).toEqual({ href: "/app/deptos/2", label: "Depto 2", tab: "deptos" });
+    expect(returnTo("/app/gastos", apts).tab).toBe("gastos");
+    for (const bad of [undefined, "", "/app/deptos/99", "https://evil.example", "//evil.example", "/app/deptos?x=1", "/app/usuarios"]) {
+      expect(returnTo(bad, apts).href).toBe("/app/inicio");
+    }
+    expect(withOk("/app/deptos", "Pago de Depto 2 registrado.")).toBe("/app/deptos?ok=Pago%20de%20Depto%202%20registrado.");
   });
 });

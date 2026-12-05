@@ -10,6 +10,7 @@ import { Icon, Layout, StatusPill, statusDetail, type IconName } from "./compone
 import { dayLong, dayShortYear, monthLower } from "./format";
 import type { PaymentPreview, ResumenModel } from "./model";
 import { BillsSection, type DueBill } from "./recurring";
+import type { ReturnTo } from "./nav";
 import { ReceiptPicker } from "./receipts";
 
 export const PausedNotice: FC = () => (
@@ -183,14 +184,16 @@ export const PagoPage: FC<{
   options: FormOptions;
   todayIso: IsoDate;
   values: Record<string, string>;
+  back: ReturnTo;
   error?: string;
-}> = ({ data, viewer, options, todayIso, values, error }) => (
-  <Layout title="Registrar pago" tab="inicio" buildingName={data.buildingName} term={data.term} viewer={viewer}>
+}> = ({ data, viewer, options, todayIso, values, back, error }) => (
+  <Layout title="Registrar pago" tab={back.tab} buildingName={data.buildingName} term={data.term} viewer={viewer}>
     <main>
-      <a href="/app/inicio">‹ Administración</a>
+      <a href={back.href}>‹ {back.label}</a>
       <h2 style="font-size:1.6rem">Registrar pago</h2>
       <Flash error={error} />
       <form method="post" action="/app/pagos/nuevo" class="stack" id="pago">
+        <input type="hidden" name="volver" value={back.href} />
         <label class="field">
           Departamento
           <select name="depto" required>
@@ -278,14 +281,16 @@ export const GastoPage: FC<{
   options: FormOptions;
   todayIso: IsoDate;
   values: Record<string, string>;
+  back: ReturnTo;
   error?: string;
-}> = ({ data, viewer, options, todayIso, values, error }) => (
-  <Layout title="Registrar gasto" tab="inicio" buildingName={data.buildingName} term={data.term} viewer={viewer}>
+}> = ({ data, viewer, options, todayIso, values, back, error }) => (
+  <Layout title="Registrar gasto" tab={back.tab} buildingName={data.buildingName} term={data.term} viewer={viewer}>
     <main>
-      <a href="/app/inicio">‹ Administración</a>
+      <a href={back.href}>‹ {back.label}</a>
       <h2 style="font-size:1.6rem">Registrar gasto</h2>
       <Flash error={error} />
       <form method="post" action="/app/gastos/nuevo" enctype="multipart/form-data" class="stack" id="gasto">
+        <input type="hidden" name="volver" value={back.href} />
         <fieldset class="step">
           <legend>¿En qué se gastó?</legend>
           <div class="grid2">
