@@ -39,6 +39,9 @@ export const CLIENT_JS = `
     var showAll = false;
     var lastAuto = "";
     var checked = function (name) { var r = gasto.querySelector('input[name="' + name + '"]:checked'); return r ? r.value : ""; };
+    // Opened from a Directorio contact, the description comes filled in from their last job: still a suggestion.
+    var pre = gasto.querySelector('input[name="beneficiario"]:checked');
+    if (pre && pre.parentNode.dataset.desc && pre.parentNode.dataset.desc === gasto.descripcion.value) lastAuto = gasto.descripcion.value;
 
     // Who to offer: people paid under this category, unless "Ver a todos".
     var filter = function () {
