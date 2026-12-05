@@ -7,9 +7,22 @@ import type { Viewer } from "../db/session";
 import { Icon, Layout, MonthSwitcher, StatusPill, statusDetail, ReceiptBadge } from "./components";
 import { dayLong, dayShort, dayShortYear, monthShort } from "./format";
 import type { ApartmentRow, DeptoModel, GastosModel, ResumenModel } from "./model";
+import { Flash } from "./app";
 
-/** viewer and priv are set only under /app, after login. */
-type Common = { data: PublicData; today: IsoDate; host: string; viewer?: Viewer; priv?: PrivateExtras };
+/**
+ * viewer and priv are set only under /app, after login. canRecord: whoever
+ * administers the building now sees the buttons to record right on the page
+ * where you'd look for them (Deptos for payments, Gastos for expenses).
+ */
+type Common = { data: PublicData; today: IsoDate; host: string; viewer?: Viewer; priv?: PrivateExtras; canRecord?: boolean; ok?: string };
+
+/** The button to record, on the tabs, for whoever administers the building now. */
+const RecordButton: FC<{ href: string; icon: "wallet" | "receipt"; label: string }> = ({ href, icon, label }) => (
+  <a class="btn primary-btn record-btn" href={href}>
+    <Icon name={icon} size={22} />
+    {label}
+  </a>
+);
 
 const METHOD = (m: string | null | undefined) => (m === "transfer" ? "Transferencia" : m === "cash" ? "Efectivo" : "Sin indicar");
 
@@ -189,9 +202,11 @@ export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, hos
   );
 };
 
-export const DeptosPage: FC<Common & { rows: ApartmentRow[] }> = ({ data, today, rows, viewer, priv }) => (
+export const DeptosPage: FC<Common & { rows: ApartmentRow[] }> = ({ data, today, rows, viewer, priv, canRecord, ok }) => (
   <Layout title="Departamentos" tab="deptos" buildingName={data.buildingName} term={data.term} viewer={viewer}>
     <main>
+      <Flash ok={ok} />
+      {canRecord && <RecordButton href="/app/pagos/nuevo?volver=/app/deptos" icon="wallet" label="Registrar pago de cuota" />}
       <section class="stack" aria-labelledby="deptos">
         <div class="row">
           <h2 id="deptos">Departamentos</h2>
@@ -212,7 +227,7 @@ const MONTH_LABEL: Record<DeptoModel["months"][number]["state"], string> = {
   none: "—",
 };
 
-export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, viewer, priv }) => {
+export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, viewer, priv, canRecord, ok }) => {
   const base = viewer ? "/app" : "";
   const tenant = priv?.tenantNames.get(m.apartmentId);
   const detail = statusDetail(m.status);
@@ -238,6 +253,7 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, view
       }
     >
       <main>
+        <Flash ok={ok} />
         <section class="card stack" aria-labelledby="estado">
           <h2 id="estado" class="muted" style="font-size:.9rem;font-weight:600">
             Estado al {dayLong(today)}
@@ -254,6 +270,9 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, view
             </div>
           )}
           {detail && owed === 0 && <p style="margin:0">{detail}</p>}
+          {canRecord && (
+            <RecordButton href={`/app/pagos/nuevo?depto=${m.apartmentId}&volver=/app/deptos/${m.number}`} icon="wallet" label={`Registrar pago de ${m.label}`} />
+          )}
         </section>
 
         <section class="stack" aria-labelledby="meses">
@@ -325,13 +344,14 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, view
   );
 };
 
-export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m, viewer, priv }) => {
+export const GastosPage: FC<Common & { m: GastosModel }> = ({ data, m, viewer, priv, canRecord }) => {
   const root = viewer ? "/app" : "";
   const base = m.categoryId === null ? `${root}/gastos` : `${root}/gastos?categoria=${m.categoryId}`;
   const mes = `mes=${m.nav.period}`;
   return (
     <Layout title="Gastos" tab="gastos" buildingName={data.buildingName} term={data.term} viewer={viewer}>
       <main>
+        {canRecord && <RecordButton href="/app/gastos/nuevo?volver=/app/gastos" icon="receipt" label="Registrar gasto" />}
         <MonthSwitcher
           base={base}
           period={m.nav.period}

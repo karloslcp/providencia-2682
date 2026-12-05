@@ -28,6 +28,7 @@ import { backupDatabase } from "./db/backup";
 import { createMonthlyCharges } from "./db/charges";
 import { InstalarPage, OfflinePage } from "./views/install";
 import { MANIFEST, PWA_JS, SW_JS } from "./views/pwa";
+import { returnTo, withOk } from "./views/nav";
 import { loadDirectory, loadPayeeProfile, savePayee } from "./db/directory";
 import { applyFeeChange, loadFees, previewFeeChange } from "./db/fees";
 import {
@@ -234,7 +235,19 @@ app.get("/app/", async (c) => {
 app.get("/app/deptos", async (c) => {
   const { data, priv } = await loadAll(c.env);
   const t = today(c.env);
-  return c.html(<DeptosPage data={data} priv={priv} viewer={c.get("viewer")} today={t} host="" rows={apartmentRows(data, t.slice(0, 7), t)} />);
+  const v = c.get("viewer");
+  return c.html(
+    <DeptosPage
+      data={data}
+      priv={priv}
+      viewer={v}
+      today={t}
+      host=""
+      rows={apartmentRows(data, t.slice(0, 7), t)}
+      canRecord={canRecord(v.role, v.handoverPending)}
+      ok={c.req.query("ok")}
+    />,
+  );
 });
 
 app.get("/app/deptos/:number{[0-9]+}", async (c) => {
@@ -242,14 +255,16 @@ app.get("/app/deptos/:number{[0-9]+}", async (c) => {
   const t = today(c.env);
   const m = deptoModel(data, Number(c.req.param("number")), t, Number(c.req.query("anio")) || undefined);
   if (!m) return c.html(<NotFoundPage buildingName={data.buildingName} />, 404);
-  return c.html(<DeptoPage data={data} priv={priv} viewer={c.get("viewer")} today={t} host="" m={m} />);
+  const v = c.get("viewer");
+  return c.html(<DeptoPage data={data} priv={priv} viewer={v} today={t} host="" m={m} canRecord={canRecord(v.role, v.handoverPending)} ok={c.req.query("ok")} />);
 });
 
 app.get("/app/gastos", async (c) => {
   const { data, priv } = await loadAll(c.env);
   const t = today(c.env);
   const m = gastosModel(data, pickPeriod(c.req.query("mes"), data, t), t, categoryParam(c.req.query("categoria")));
-  return c.html(<GastosPage data={data} priv={priv} viewer={c.get("viewer")} today={t} host="" m={m} />);
+  const v = c.get("viewer");
+  return c.html(<GastosPage data={data} priv={priv} viewer={v} today={t} host="" m={m} canRecord={canRecord(v.role, v.handoverPending)} />);
 });
 
 app.get("/app/gastos/:id{[0-9]+}", async (c) => {
@@ -366,7 +381,8 @@ app.get("/app/inicio", async (c) => {
 app.get("/app/pagos/nuevo", recorder, async (c) => {
   const [data, options] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB)]);
   const depto = c.req.query("depto");
-  return c.html(<PagoPage data={data} viewer={c.get("viewer")} options={options} todayIso={today(c.env)} values={depto ? { depto } : {}} />);
+  const back = returnTo(c.req.query("volver"), data.apartments);
+  return c.html(<PagoPage data={data} viewer={c.get("viewer")} options={options} todayIso={today(c.env)} values={depto ? { depto } : {}} back={back} />);
 });
 
 app.get("/app/pagos/vista-previa", recorder, async (c) => {
@@ -388,14 +404,15 @@ app.post("/app/pagos/nuevo", recorder, async (c) => {
   const t = today(c.env);
   const { form } = await formOf(c);
   const [data, options] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB)]);
+  const back = returnTo(form.volver, data.apartments);
   try {
     const p = validatePayment(form, { apartmentIds: options.apartments.map((a) => a.id), today: t, earliest: options.earliest });
     await recordPayment(c.env.DB, c.get("viewer"), p);
     const apt = data.apartments.find((a) => a.id === p.apartmentId)!;
-    return c.redirect(`/app/inicio?ok=${encodeURIComponent(`Pago de ${apt.label} por ${formatCents(p.amountCents)} registrado.`)}`, 303);
+    return c.redirect(withOk(back.href, `Pago de ${apt.label} por ${formatCents(p.amountCents)} registrado.`), 303);
   } catch (e) {
     if (!(e instanceof FormError)) throw e;
-    return c.html(<PagoPage data={data} viewer={c.get("viewer")} options={options} todayIso={t} values={form} error={e.message} />, 400);
+    return c.html(<PagoPage data={data} viewer={c.get("viewer")} options={options} todayIso={t} values={form} back={back} error={e.message} />, 400);
   }
 });
 
@@ -453,7 +470,8 @@ app.post("/app/pagos/:id{[0-9]+}/anular", recorder, async (c) => {
 
 app.get("/app/gastos/nuevo", recorder, async (c) => {
   const [data, options] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB)]);
-  return c.html(<GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={today(c.env)} values={{}} />);
+  const back = returnTo(c.req.query("volver"), data.apartments);
+  return c.html(<GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={today(c.env)} values={{}} back={back} />);
 });
 
 app.post("/app/gastos/nuevo", recorder, async (c) => {
@@ -472,7 +490,10 @@ app.post("/app/gastos/nuevo", recorder, async (c) => {
     id = await recordExpense(c.env.DB, c.get("viewer"), e, options);
   } catch (e) {
     if (!(e instanceof FormError)) throw e;
-    return c.html(<GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={t} values={form} error={e.message} />, 400);
+    return c.html(
+      <GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={t} values={form} back={returnTo(form.volver, data.apartments)} error={e.message} />,
+      400,
+    );
   }
   try {
     await addAttachments(c.env.DB, c.env.RECEIPTS, c.get("viewer"), id, files);
