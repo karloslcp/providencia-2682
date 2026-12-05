@@ -3,7 +3,8 @@ import type { Tab } from "./components";
 /**
  * Where a recording form goes back to, and where it returns after saving:
  * the page it was opened from (?volver=…), so a payment started on Deptos
- * comes back to Deptos. Only these pages are accepted, so the parameter
+ * comes back to Deptos, and an expense started on a Directorio contact goes
+ * back to that contact. Only these pages are accepted, so the parameter
  * can't send anyone to another site; anything else means the admin home.
  */
 export interface ReturnTo {
@@ -12,7 +13,11 @@ export interface ReturnTo {
   tab: Tab;
 }
 
-export function returnTo(volver: string | undefined, apartments: { number: number; label: string }[] = []): ReturnTo {
+export function returnTo(
+  volver: string | undefined,
+  apartments: { number: number; label: string }[] = [],
+  payees: { id: number; name: string }[] = [],
+): ReturnTo {
   const v = (volver ?? "").trim();
   if (v === "/app/deptos") return { href: v, label: "Departamentos", tab: "deptos" };
   if (v === "/app/gastos") return { href: v, label: "Gastos", tab: "gastos" };
@@ -20,6 +25,11 @@ export function returnTo(volver: string | undefined, apartments: { number: numbe
   if (depto) {
     const apt = apartments.find((a) => a.number === Number(depto[1]));
     if (apt) return { href: v, label: apt.label, tab: "deptos" };
+  }
+  const payee = /^\/app\/directorio\/([0-9]{1,9})$/.exec(v);
+  if (payee) {
+    const p = payees.find((x) => x.id === Number(payee[1]));
+    if (p) return { href: v, label: p.name, tab: "directorio" };
   }
   return { href: "/app/inicio", label: "Administración", tab: "inicio" };
 }

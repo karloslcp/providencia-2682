@@ -470,8 +470,18 @@ app.post("/app/pagos/:id{[0-9]+}/anular", recorder, async (c) => {
 
 app.get("/app/gastos/nuevo", recorder, async (c) => {
   const [data, options] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB)]);
-  const back = returnTo(c.req.query("volver"), data.apartments);
-  return c.html(<GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={today(c.env)} values={{}} back={back} />);
+  const back = returnTo(c.req.query("volver"), data.apartments, options.payees);
+  // From a Directorio contact (?beneficiario=ID): that payee already chosen, with what they were paid for
+  // last time, and the category when they've only ever been paid under one.
+  const payee = options.payees.find((p) => String(p.id) === c.req.query("beneficiario"));
+  const values: Record<string, string> = payee
+    ? {
+        beneficiario: String(payee.id),
+        ...(payee.categoryIds.length === 1 ? { categoria: String(payee.categoryIds[0]) } : {}),
+        ...(payee.lastDescription ? { descripcion: payee.lastDescription } : {}),
+      }
+    : {};
+  return c.html(<GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={today(c.env)} values={values} back={back} />);
 });
 
 app.post("/app/gastos/nuevo", recorder, async (c) => {
@@ -491,7 +501,7 @@ app.post("/app/gastos/nuevo", recorder, async (c) => {
   } catch (e) {
     if (!(e instanceof FormError)) throw e;
     return c.html(
-      <GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={t} values={form} back={returnTo(form.volver, data.apartments)} error={e.message} />,
+      <GastoPage data={data} viewer={c.get("viewer")} options={options} todayIso={t} values={form} back={returnTo(form.volver, data.apartments, options.payees)} error={e.message} />,
       400,
     );
   }
@@ -919,7 +929,15 @@ app.get("/app/directorio/:id{[0-9]+}", async (c) => {
   const [data, profile] = await Promise.all([loadPublicData(c.env.DB), loadPayeeProfile(c.env.DB, Number(c.req.param("id")))]);
   if (!profile) return c.html(<NotFoundPage buildingName={data.buildingName} />, 404);
   return c.html(
-    <PayeePage data={data} viewer={v} profile={profile} canEdit={editsDirectory(v)} all={c.req.query("todos") === "1"} ok={c.req.query("ok")} />,
+    <PayeePage
+      data={data}
+      viewer={v}
+      profile={profile}
+      canEdit={editsDirectory(v)}
+      canRecord={canRecord(v.role, v.handoverPending)}
+      all={c.req.query("todos") === "1"}
+      ok={c.req.query("ok")}
+    />,
   );
 });
 

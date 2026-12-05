@@ -7,6 +7,7 @@ import { dayShort, monthTitle, periodRange } from "../src/views/format";
 import { apartmentRows, deptoModel, gastosModel, pickPeriod, resumenModel } from "../src/views/model";
 import { returnTo, withOk } from "../src/views/nav";
 import { DeptoPage, DeptosPage, GastosPage, ResumenPage } from "../src/views/pages";
+import { PayeePage } from "../src/views/directory";
 
 const TODAY = "2026-11-29";
 
@@ -240,5 +241,26 @@ describe("recording from the tabs", () => {
       expect(returnTo(bad, apts).href).toBe("/app/inicio");
     }
     expect(withOk("/app/deptos", "Pago de Depto 2 registrado.")).toBe("/app/deptos?ok=Pago%20de%20Depto%202%20registrado.");
+  });
+
+  it("a Directorio contact opens the expense form with that payee chosen, and back", async () => {
+    const profile = {
+      payee: { id: 7, name: "Plomería Pérez", publicLabel: "Plomero", phone: null, whatsapp: false, email: null, services: null, featured: true },
+      categories: [],
+      jobs: [],
+      totalCents: 0,
+      firstJobOn: null,
+      employeeId: null,
+      recurring: [],
+    };
+    const admin = await html(<PayeePage data={fixture()} viewer={ADMIN} profile={profile} canEdit canRecord all={false} />);
+    expect(admin).toContain("/app/gastos/nuevo?beneficiario=7&amp;volver=/app/directorio/7");
+    expect(admin).toContain("Registrar pago a Plomería Pérez");
+    const neighbour = await html(<PayeePage data={fixture()} viewer={VIEWER} profile={profile} canEdit={false} canRecord={false} all={false} />);
+    expect(neighbour).not.toContain("/app/gastos/nuevo");
+
+    const payees = [{ id: 7, name: "Plomería Pérez" }];
+    expect(returnTo("/app/directorio/7", [], payees)).toEqual({ href: "/app/directorio/7", label: "Plomería Pérez", tab: "directorio" });
+    expect(returnTo("/app/directorio/8", [], payees).href).toBe("/app/inicio");
   });
 });

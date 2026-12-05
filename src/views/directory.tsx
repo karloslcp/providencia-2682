@@ -80,14 +80,15 @@ export const DirectorioPage: FC<{ data: PublicData; viewer: Viewer; entries: Dir
   </Layout>
 );
 
-export const PayeePage: FC<{ data: PublicData; viewer: Viewer; profile: PayeeProfile; canEdit: boolean; all: boolean; ok?: string }> = ({
-  data,
-  viewer,
-  profile,
-  canEdit,
-  all,
-  ok,
-}) => {
+export const PayeePage: FC<{
+  data: PublicData;
+  viewer: Viewer;
+  profile: PayeeProfile;
+  canEdit: boolean;
+  canRecord?: boolean;
+  all: boolean;
+  ok?: string;
+}> = ({ data, viewer, profile, canEdit, canRecord, all, ok }) => {
   const p = profile.payee;
   const jobs = all ? profile.jobs : profile.jobs.slice(0, 10);
   const liveJobs = profile.jobs.filter((j) => !j.voided).length;
@@ -135,6 +136,13 @@ export const PayeePage: FC<{ data: PublicData; viewer: Viewer; profile: PayeePro
             </p>
           )}
         </section>
+
+        {canRecord && (
+          <a class="btn primary-btn record-btn" href={`/app/gastos/nuevo?beneficiario=${p.id}&volver=/app/directorio/${p.id}`}>
+            <Icon name="receipt" size={22} />
+            Registrar pago a {p.name}
+          </a>
+        )}
 
         {p.services && (
           <section class="stack" aria-labelledby="que-hace">
