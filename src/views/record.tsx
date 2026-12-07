@@ -11,6 +11,7 @@ import { dayLong, dayShortYear, monthLower } from "./format";
 import type { PaymentPreview, ResumenModel } from "./model";
 import { BillsSection, stateText, type DueBill } from "./recurring";
 import type { ReturnTo } from "./nav";
+import { AvisosBox } from "./avisos";
 import { ReceiptPicker } from "./receipts";
 import { CLIENT_SRC } from "./assets";
 
@@ -110,6 +111,7 @@ export const InicioPage: FC<{
         </div>
 
         <BillsSection due={due} todayIso={todayIso} canRecord={canRecord} />
+        <AvisosBox />
 
         <section class="card stack" aria-labelledby="cobranza">
           <h2 id="cobranza">Cobranza de {monthLower(m.nav.period)}</h2>

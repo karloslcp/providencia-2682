@@ -139,6 +139,10 @@ details.bill>summary::-webkit-details-marker{display:none}
 .bill-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .bill-head .status{display:inline-block;margin-top:8px}
 .bill-amount{display:flex;flex-direction:column;align-items:flex-end;gap:10px;white-space:nowrap}
+.avisos h2,.avisos-invite h2{display:flex;align-items:center;gap:8px;margin:0;font-size:1.15rem}
+.avisos p,.avisos-invite p{margin:0}
+.avisos-invite{border:2px solid var(--brand);margin:20px 20px 0}
+.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .due-match{border:2px solid var(--brand);border-radius:12px;background:var(--brand-tint);padding:4px}
 .due-match label.choice,.due-match label.choice:has(input:checked){border:0;background:transparent}
 .bill-cta{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:14px;min-height:48px;border-radius:12px;background:var(--brand);color:#fff;font-weight:700}

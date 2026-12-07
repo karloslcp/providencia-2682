@@ -7,8 +7,10 @@ routes = [{ pattern = "providencia2682.fyi", custom_domain = true }]
 
 # Daily at 06:05 UTC (00:05 in Guadalajara): creates the month's charges on
 # the 1st (catching up any day if a run was missed), and backs up the database.
+# Daily at 15:00 UTC (9:00 in Guadalajara, which has no daylight saving time):
+# the bill reminders on the admin's phone (REMINDERS_CRON in src/index.tsx).
 [triggers]
-crons = ["5 6 * * *"]
+crons = ["5 6 * * *", "0 15 * * *"]
 
 [[d1_databases]]
 binding = "DB"
@@ -34,3 +36,5 @@ TIMEZONE = "America/Mexico_City"
 # dashboard (docs/deploy.md, step 6.5). Not secrets, but specific to your account.
 ACCESS_TEAM_DOMAIN = "https://summer-block-1c39.cloudflareaccess.com"
 ACCESS_AUD = "18e4730837bd6139b44180f58eb040aa977596744c5f6b6f87cb278d3a779140"
+# Who the push services can contact about our notifications. The keys are secrets (docs/deploy.md, step 9).
+VAPID_SUBJECT = "https://providencia2682.fyi"

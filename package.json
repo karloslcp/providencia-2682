@@ -9,7 +9,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
-    "import:sheet": "tsx scripts/import-sheet.ts"
+    "import:sheet": "tsx scripts/import-sheet.ts",
+    "vapid-keys": "node scripts/vapid-keys.mjs"
   },
   "allowScripts": {
     "esbuild": true,

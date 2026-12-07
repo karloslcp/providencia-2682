@@ -13,7 +13,7 @@ flowchart LR
   subgraph cf["Cloudflare"]
     access["Access<br/>one-time PIN by email<br/>only in front of /app/*"]
     worker["Worker: providencia-2682<br/>Hono + server-rendered JSX"]
-    cron["Cron, daily 00:05<br/>Guadalajara time"]
+    cron["Cron, daily 00:05 and 9:00<br/>Guadalajara time"]
     d1[("D1 (SQLite)<br/>providencia")]
     receipts[("R2<br/>providencia-receipts")]
     backups[("R2<br/>providencia-backups")]
@@ -26,13 +26,15 @@ flowchart LR
   worker -- "receipts in and out<br/>(logged-in only)" --> receipts
   cron --> worker
   worker -- "nightly .sql dump" --> backups
+  worker -- "9:00 reminders<br/>(encrypted)" --> push["Push services<br/>Google, Apple, Mozilla"]
+  push -- "notification" --> phone
 ```
 
 - **One Worker** (`src/index.tsx`) serves every page, the small client script and the stylesheet. There's no separate front end or API: forms post to the Worker, which redirects back (post/redirect/get) with a `?ok=` or `?error=` message.
 - **D1** holds all the data. Money is in integer centavos; dates are ISO strings.
 - **R2** holds receipts (photos and PDFs) in a private bucket; the Worker streams them only to logged-in users. A second private bucket holds the nightly backups.
 - **Cloudflare Access** puts a one-time PIN login in front of `/app/*`. The public pages never go through it.
-- **The cron** runs daily: it creates the month's fee charges (idempotently, so a missed day catches up) and writes the backup.
+- **The cron** runs twice a day. At 00:05 it creates the month's fee charges (idempotently, so a missed day catches up) and writes the backup. At 9:00 it sends the bill reminders (below).
 
 ## Pages
 
@@ -50,8 +52,9 @@ flowchart LR
 | `/instalar` | `/app/instalar` | How to install the site as an app on the phone (below) |
 | `/abrir` | | Where the installed app opens: the logged-in home with a working session, the public one otherwise |
 | `/sin-conexion` | | Shown by the service worker when a page can't load |
+| | `/app/avisos`, `/app/avisos/clave`, `/app/avisos/prueba` | JSON, for the notifications box: save or remove this phone (POST, DELETE), get the public key, send a test. Only for whoever administers (role Administración or above) |
 
-Plus `/favicon.svg`, `/favicon.png`, `/favicon.ico`, `/apple-touch-icon.png`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable.png` (the building icon, `src/views/icon.ts`), `/manifest.webmanifest`, `/sw.js`, `/pwa.js`, `/qr.svg`, `/registro.js`, `/styles.css`, `/robots.txt` (nothing is indexed) and `/health`.
+Plus `/favicon.svg`, `/favicon.png`, `/favicon.ico`, `/apple-touch-icon.png`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable.png`, `/icon-badge.png` (the building icon, `src/views/icon.ts`; the badge is the white shape Android shows in the status bar), `/manifest.webmanifest`, `/sw.js`, `/pwa.js`, `/qr.svg`, `/registro.js`, `/styles.css`, `/robots.txt` (nothing is indexed) and `/health`.
 
 Pages link the stylesheet and scripts with a version made from their content (`/styles.css?v=…`, `src/views/assets.ts`). Versioned requests are cached for a year, so a deploy that changes them reaches every phone on its next page load, including the installed app.
 
@@ -87,6 +90,17 @@ The site can be installed on a phone's home screen as a Progressive Web App (`sr
 - Every page ends with an "Instalar en tu celular" link, hidden once the site is running as the installed app (`@media (display-mode: standalone)`).
 - The name and icon are read when the app is installed. Android picks up changes by itself within a day or so; on iPhone, the app has to be removed and added again (the `apple-mobile-web-app-title` meta tag sets the name it suggests).
 - On iPhone, after that copy the installed app keeps its own cookies, apart from Safari's: logging in or out in one doesn't change the other. Access's session duration ([deploy.md](deploy.md#64-create-the-application)) decides how often anyone has to log in again.
+
+### Notifications
+
+Whoever administers the building can get the bill reminders on their phone as notifications ("avisos"), using Web Push (`src/push/webpush.ts`, `src/db/push.ts`, `src/domain/notify.ts`).
+
+- **Turning them on:** the admin home has "Avisos en este celular" (`src/views/avisos.tsx`): turn them on or off for that phone, and send a test. In the installed app, whoever can record is also asked once, at the top of the page ("¿Te avisamos de los pagos?"); "Ahora no" is remembered on that phone. The browser's own permission question can only appear after a tap, which is why it's a button and not automatic.
+- **Where they work:** Chrome on Android (browser or installed app) and the installed app on iPhone (iOS 16.4 or newer). Safari on iPhone can't receive them unless the app is installed, and the box says so.
+- **What's stored:** one row per phone in `push_subscriptions`: the push service's address for that phone and its keys. Who receives them is decided each morning: whoever can record that day. Someone who stops administering stops getting them without anyone removing anything. A phone that uninstalls the app or blocks notifications is deleted the next time the push service says it's gone.
+- **Sending:** at 9:00 the cron works out the day's reminders, records them in `push_sent` (so a second run doesn't repeat them) and sends one notification per phone. Each is signed with the site's VAPID key, so the push services know it comes from us, and encrypted for that phone, so the push service can't read it. The code uses only Web Crypto, no libraries; `test/webpush.test.ts` checks it by decrypting with Node's crypto.
+- **Tapping one** opens Gastos at "Por pagar", in the installed app if it's open (`/sw.js`).
+- **Keys:** `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are Worker secrets, made once with `npm run vapid-keys` ([deploy.md](deploy.md#9-notifications)). Without them, nothing about notifications is shown. Making new keys means everyone has to turn notifications on again.
 
 ## Signing in
 

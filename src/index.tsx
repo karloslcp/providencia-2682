@@ -30,6 +30,8 @@ import { InstalarPage, OfflinePage } from "./views/install";
 import { MANIFEST, PWA_JS, SW_JS } from "./views/pwa";
 import { returnTo, withOk } from "./views/nav";
 import { assetCache } from "./views/assets";
+import { deleteSubscription, parseSubscription, saveSubscription, sendBillReminders, sendTest } from "./db/push";
+import type { Vapid } from "./push/webpush";
 import { loadDirectory, loadPayeeProfile, savePayee } from "./db/directory";
 import { applyFeeChange, loadFees, previewFeeChange } from "./db/fees";
 import {
@@ -57,7 +59,7 @@ import { DirectorioLockedPage, DirectorioPage, PayeeFormPage, PayeePage } from "
 import { PosterPage } from "./views/poster";
 import { ReportPage } from "./views/report";
 import { QR_SVG } from "./views/qr";
-import { ICON_180_PNG, ICON_32_PNG, ICON_SVG, ICON_192_PNG, ICON_512_PNG, ICON_MASKABLE_PNG } from "./views/icon";
+import { ICON_180_PNG, ICON_32_PNG, ICON_SVG, ICON_192_PNG, ICON_512_PNG, ICON_MASKABLE_PNG, ICON_BADGE_PNG } from "./views/icon";
 import { SuplentesPage, TraspasoPage } from "./views/handover";
 import { RecurrenteFormPage, RecurrentesPage } from "./views/recurring";
 import { DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
@@ -76,6 +78,16 @@ export interface Env {
    * Cloudflare Access. Ignored unless the request comes from this machine.
    */
   DEV_ACCESS_EMAIL?: string;
+  /** Notifications (docs/deploy.md): secrets made with `npm run vapid-keys`. Without them, notifications are off. */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  /** Who the push services can contact about our notifications: a mailto: or https: URL. */
+  VAPID_SUBJECT?: string;
+}
+
+function vapidOf(env: Env): Vapid | null {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return null;
+  return { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT || "https://providencia2682.fyi" };
 }
 
 type AppEnv = { Bindings: Env; Variables: { viewer: Viewer } };
@@ -109,6 +121,7 @@ app.get("/qr.svg", (c) => c.body(QR_SVG, 200, { "Content-Type": "image/svg+xml",
 app.get("/icon-192.png", (c) => c.body(ICON_192_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
 app.get("/icon-512.png", (c) => c.body(ICON_512_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
 app.get("/icon-maskable.png", (c) => c.body(ICON_MASKABLE_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
+app.get("/icon-badge.png", (c) => c.body(ICON_BADGE_PNG, 200, { "Content-Type": "image/png", "Cache-Control": ICON_CACHE }));
 
 // Installing the site as an app (src/views/pwa.ts).
 app.get("/manifest.webmanifest", (c) =>
@@ -395,6 +408,34 @@ app.get("/app/inicio", async (c) => {
       error={c.req.query("error")}
     />,
   );
+});
+
+// Notifications on this phone ("Avisos", src/db/push.ts). The page's script calls these with JSON; another site
+// can't, since a cross-site JSON request needs a CORS preflight this app never answers.
+const administers = (v: Viewer) => canRecord(v.role, false);
+app.get("/app/avisos/clave", (c) => {
+  const vapid = vapidOf(c.env);
+  if (!vapid || !administers(c.get("viewer"))) return c.json({ error: "Avisos no disponibles." }, 404);
+  return c.json({ publicKey: vapid.publicKey });
+});
+app.post("/app/avisos", async (c) => {
+  const v = c.get("viewer");
+  if (!vapidOf(c.env) || !administers(v)) return c.json({ error: "Avisos no disponibles." }, 404);
+  const sub = parseSubscription(await c.req.json().catch(() => null));
+  if (!sub) return c.json({ error: "Suscripción no válida." }, 400);
+  await saveSubscription(c.env.DB, v.email, sub, c.req.header("user-agent") ?? null);
+  return c.json({ ok: true });
+});
+app.delete("/app/avisos", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { endpoint?: unknown } | null;
+  if (typeof body?.endpoint === "string") await deleteSubscription(c.env.DB, c.get("viewer").email, body.endpoint);
+  return c.json({ ok: true });
+});
+app.post("/app/avisos/prueba", async (c) => {
+  const vapid = vapidOf(c.env);
+  const v = c.get("viewer");
+  if (!vapid || !administers(v)) return c.json({ error: "Avisos no disponibles." }, 404);
+  return c.json(await sendTest(c.env.DB, vapid, v.email, today(c.env), c.env.TIMEZONE));
 });
 
 app.get("/app/pagos/nuevo", recorder, async (c) => {
@@ -1116,6 +1157,9 @@ app.post(
 
 app.notFound((c) => c.html(<NotFoundPage buildingName="Providencia 2682" />, 404));
 
+/** Must match the second entry of [triggers] crons in wrangler.toml. */
+const REMINDERS_CRON = "0 15 * * *";
+
 export default {
   fetch: app.fetch,
   /**
@@ -1123,7 +1167,19 @@ export default {
    * are missing. On the 1st that's all of them; any other day it's a no-op,
    * unless a run was missed, which this catches up.
    */
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    // 15:00 UTC is 9:00 in Guadalajara (Mexico has no daylight saving time): the bill reminders.
+    if (controller.cron === REMINDERS_CRON) {
+      const vapid = vapidOf(env);
+      if (!vapid) return;
+      ctx.waitUntil(
+        sendBillReminders(env.DB, vapid, today(env), env.TIMEZONE).then(
+          (r) => r.reminders && console.log(`Avisos: ${r.reminders} pagos, ${r.sent} enviados, ${r.failed} fallidos`),
+          (e) => console.error(`Avisos fallidos: ${(e as Error).message}`),
+        ),
+      );
+      return;
+    }
     const period = today(env).slice(0, 7);
     ctx.waitUntil(
       createMonthlyCharges(env.DB, period).then((created) => {
