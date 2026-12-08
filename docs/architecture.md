@@ -19,7 +19,7 @@ flowchart LR
     backups[("R2<br/>providencia-backups")]
   end
 
-  phone -- "/ , /deptos, /gastos, /directorio, /cartel<br/>public, no login" --> worker
+  phone -- "/ , /deptos/N, /gastos, /mi-depto, /directorio, /cartel<br/>public, no login" --> worker
   phone -- "/app/*" --> access
   access -- "signed JWT" --> worker
   worker --> d1
@@ -38,15 +38,19 @@ flowchart LR
 
 ## Pages
 
+The tabs are Resumen, Gastos and, in the middle, **Deptos** for admins or **Mi depto** for everyone else, logged out included. The list of apartments is on Resumen for everyone, and on Deptos for admins, with the month's collection.
+
 | Public | Logged in (`/app/…`) | What |
 | --- | --- | --- |
 | `/` | `/app/` | Resumen: the month's report, apartments' status, Cambios del mes, with arrows to other months |
-| `/deptos`, `/deptos/N` | `/app/deptos`, `/app/deptos/N` | Every apartment's status; one apartment's charges and payments. Whoever can record also sees "Registrar pago de cuota" (on an apartment's page, with that apartment already chosen) |
+| | `/app/deptos` | The admins' tab (role Administración or above): "Registrar pago de cuota", the month's Cobranza (collected and still owed), and every apartment with what it paid this month. Anyone else is sent to "Mi depto" |
+| `/mi-depto` | `/app/mi-depto` | The tab for everyone else. Logged in: your own apartment, as a tab (no back link), with "Avisos en este celular". Logged out: an invitation to log in. An account with no apartment is told to ask for it to be linked |
+| `/deptos/N` | `/app/deptos/N` | One apartment's status and fees by year, reached from a list. Its back link returns to that list: Resumen (`?desde=resumen`) or, for admins, Deptos (`src/views/nav.ts`). Whoever can record also sees "Registrar pago de Depto N" |
 | `/gastos` | `/app/gastos`, `/app/gastos/ID` | Expenses by month; one expense with its receipts. Whoever can record also sees "Registrar gasto" and, on the current month, "Por pagar" |
 | `/directorio` | `/app/directorio`, `/app/directorio/ID` | Public: a page inviting to log in. Logged in: contacts, "Frecuentes" first, and each payee's profile and jobs. Whoever can record also sees "Registrar pago a …" on a profile |
 | | `/app/reporte?mes=YYYY-MM` | The monthly report as a printable document to share (below) |
 | | `/app/personal` | The cleaning person's weekly pay and labour benefits |
-| | `/app/inicio` | Admin home: Por pagar, Registrar pago and gasto (also on the Deptos and Gastos tabs), and "Más opciones": Reporte del mes, Cuotas, Pagos recurrentes, Directorio, Suplentes and Traspaso (term holder or Superadmin), Personal, Usuarios (Superadmin), Cartel con QR |
+| | `/app/inicio` | Admin home: Por pagar, Registrar pago and gasto (also on the Deptos and Gastos tabs), Avisos, Últimos registros, and "Más opciones": Reporte del mes, Cuotas, Pagos recurrentes, Directorio, Suplentes and Traspaso (term holder or Superadmin), Personal, Usuarios (Superadmin), Cartel con QR |
 | `/cartel` | | Letter-size poster for the lobby with the site's QR code |
 | | `/app/pagos/nuevo`, `/app/gastos/nuevo` | The forms to record. `?volver=` says which page opened them (the admin home, Deptos, an apartment, Gastos, a Directorio contact): the form's back link goes there, and so does a saved payment, with its confirmation; a saved expense opens the expense. From a contact, `?beneficiario=ID` comes with it: that payee is already chosen, with the description of their last job and, if they've only been paid under one category, that category. Only those pages are accepted (`src/views/nav.ts`); anything else means the admin home |
 | `/instalar` | `/app/instalar` | How to install the site as an app on the phone (below) |

@@ -36,3 +36,18 @@ export function returnTo(
 
 /** Adds a confirmation message to a return address. */
 export const withOk = (href: string, message: string) => `${href}${href.includes("?") ? "&" : "?"}ok=${encodeURIComponent(message)}`;
+
+/**
+ * An apartment's page: which tab is lit and where its back link goes. From
+ * Resumen's list (?desde=resumen) it goes back to Resumen; an admin otherwise
+ * came from Deptos; everyone else only has Resumen's list.
+ */
+export function deptoNav(opts: { loggedIn: boolean; admin: boolean; own: boolean; fromResumen: boolean }): {
+  back: { href: string; label: string };
+  tab: Tab;
+} {
+  const base = opts.loggedIn ? "/app" : "";
+  const resumen = { href: `${base}/`, label: "Resumen" };
+  if (opts.fromResumen || !opts.admin) return { back: resumen, tab: !opts.fromResumen && opts.own ? "midepto" : "resumen" };
+  return { back: { href: "/app/deptos", label: "Departamentos" }, tab: "deptos" };
+}

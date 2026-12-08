@@ -4,11 +4,11 @@ import { formatCents } from "../domain/money";
 import type { Period } from "../domain/dates";
 import { monthLower, monthTitle, dayShortYear } from "./format";
 import type { Viewer } from "../db/session";
-import { canGetAvisos } from "../domain/roles";
+import { canGetAvisos, canRecord } from "../domain/roles";
 import { avisosCopy } from "./avisos-copy";
 import { STYLES_HREF, PWA_SRC } from "./assets";
 
-export type Tab = "resumen" | "deptos" | "gastos" | "personal" | "usuarios" | "inicio" | "traspaso" | "directorio" | "instalar";
+export type Tab = "resumen" | "deptos" | "midepto" | "gastos" | "personal" | "usuarios" | "inicio" | "traspaso" | "directorio" | "instalar";
 
 const ROLE_NAMES = { publico: "Público", vecino: "Vecino", administracion: "Administración", superadmin: "Superadmin" } as const;
 
@@ -155,6 +155,9 @@ export const Icon: FC<{ name: IconName; size?: number }> = ({ name, size = 16 })
   </svg>
 );
 
+/** Admins see the Deptos tab and the admin home; their role, not whether recording is paused right now. */
+export const administers = (v: { role: Viewer["role"] }) => canRecord(v.role, false);
+
 export const Layout: FC<{
   title: string;
   tab: Tab | null;
@@ -166,9 +169,11 @@ export const Layout: FC<{
   viewer?: Viewer;
 }> = ({ title, tab, buildingName, term, header, children, viewer }) => {
   const base = viewer ? "/app" : "";
+  // Admins get the list of every apartment (with the month's collection); everyone else, their own apartment.
+  // Logged out, "Mi depto" invites to log in.
   const tabs: [Tab, string, string][] = [
     ["resumen", `${base}/`, "Resumen"],
-    ["deptos", `${base}/deptos`, "Deptos"],
+    viewer && administers(viewer) ? ["deptos", "/app/deptos", "Deptos"] : ["midepto", `${base}/mi-depto`, "Mi depto"],
     ["gastos", `${base}/gastos`, "Gastos"],
   ];
   return (
