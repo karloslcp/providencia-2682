@@ -2,17 +2,18 @@ import type { FC } from "hono/jsx";
 import { Icon } from "./components";
 
 /**
- * "Avisos en este celular" on the admin home: turn notifications on or off
- * for this phone, and send a test. Without JavaScript or without the keys
- * configured it stays hidden; /pwa.js shows the part that fits this phone.
+ * "Avisos en este celular", on the admin home and on your own apartment's
+ * page: turn notifications on or off for this phone, and send a test. Without
+ * JavaScript or without the keys configured it stays hidden; /pwa.js shows
+ * the part that fits this phone. intro: what they'll be told about.
  */
-export const AvisosBox: FC = () => (
+export const AvisosBox: FC<{ intro: string }> = ({ intro }) => (
   <section id="avisos" class="card stack avisos" aria-labelledby="avisos-titulo" hidden>
     <h2 id="avisos-titulo">
       <Icon name="bell" size={20} /> Avisos en este celular
     </h2>
     <div data-estado="apagado" class="stack" hidden>
-      <p>Te avisamos cuando un pago empieza a estar pendiente, el día que vence y cada 3 días si se pasa.</p>
+      <p>{intro}</p>
       <button type="button" class="primary" data-accion="activar">
         Activar avisos en este celular
       </button>

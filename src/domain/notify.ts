@@ -1,4 +1,4 @@
-import { daysBetween, type IsoDate } from "./dates";
+import { daysBetween, lastDay, periodOf, type IsoDate } from "./dates";
 import type { RecurringBill } from "./recurring";
 
 /**
@@ -55,4 +55,16 @@ export function noticeFor(reminders: readonly Reminder[]): Notice | null {
     url: BILLS_URL,
     tag: "por-pagar",
   };
+}
+
+/**
+ * Fee reminders for neighbours: the 15th, 20th, 25th and the last day of the
+ * month, when the fee is due. In 31-day months the 30th is skipped, so there
+ * are never two days in a row: at most four reminders a month.
+ */
+export const FEE_REMINDER_DAYS = [15, 20, 25] as const;
+
+export function isFeeReminderDay(today: IsoDate): boolean {
+  const day = Number(today.slice(8, 10));
+  return (FEE_REMINDER_DAYS as readonly number[]).includes(day) || today === lastDay(periodOf(today));
 }

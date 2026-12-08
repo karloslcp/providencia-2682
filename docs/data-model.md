@@ -157,8 +157,9 @@ There is no link table between payments and charges: which payment covered which
 | `handovers` | The traspaso between admins | One pending (draft or sent) at a time. The amount handed over is stored in `cash_cents` with `transfer_cents = 0`: the cash/bank split was dropped. A CHECK requires a `difference_note` when it doesn't match `expected_funds_cents` |
 | `substitutes` | A neighbour covering for the admin for some days | By whole days (`starts_on`, `ends_on` inclusive) and from `granted_at`, until `revoked_at`. All end at the next handover |
 | `audit_log` | Every change: who, when, what, before and after as JSON | Written by `src/db/*` in the same batch as the change |
-| `push_subscriptions` | Phones where someone turned on notifications | `endpoint` (unique) is the push service's address for that phone; `p256dh` and `auth` are its keys. The email says who turned it on; whether they still get notifications is decided when sending. Deleted when the push service says the phone is gone |
+| `push_subscriptions` | Phones where someone turned on notifications | `endpoint` (unique) is the push service's address for that phone; `p256dh` and `auth` are its keys. The email says whose it is; what they get is decided when sending, from their role and apartment that day. Deleted when the push service says the phone is gone |
 | `push_sent` | Which bill reminders went out on which day | Primary key (`sent_on`, `recurring_id`, `due_on`), so a second run of the morning job can't repeat one |
+| `fee_reminders_sent` | Which apartments got a fee reminder on which day | Primary key (`sent_on`, `apartment_id`), for the same reason |
 
 ### Unused
 
@@ -184,7 +185,7 @@ The database enforces these with CHECK constraints and unique indexes, so a bug 
 | `expenses`: date, category, amount, `public_description`, whether it has a receipt | `expenses.internal_note`, who recorded it, the receipts themselves |
 | `payees.public_label` | `payees.name`, `phone`, `email`, `services`, `featured` |
 | Monthly income and expenses | Available funds, and the amount in each handover |
-| | `push_subscriptions` and `push_sent`: never shown on any page |
+| | `push_subscriptions`, `push_sent`, `fee_reminders_sent`: never shown on any page |
 | Void reasons, skip reasons, fee changes, that a handover happened | `users`, `audit_log`, `recurring_expenses.title`, Personal |
 
 ## Migrations
@@ -198,5 +199,6 @@ The database enforces these with CHECK constraints and unique indexes, so a bug 
 | `0005_substitute_granted_at.sql` | When each substitution was granted, for the record lock |
 | `0006_directory_featured.sql` | `payees.featured` for the Directorio's "Frecuentes", set at first for payees with an active recurring bill, 3 or more expenses, or a phone number |
 | `0007_push.sql` | `push_subscriptions` and `push_sent`, for notifications |
+| `0008_fee_reminders.sql` | `fee_reminders_sent`, for the neighbours' fee reminders |
 
 Apply them with `npx wrangler d1 migrations apply providencia --remote` after a backup ([deploy.md](deploy.md#updating-the-live-site)).

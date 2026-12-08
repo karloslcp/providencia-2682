@@ -20,7 +20,7 @@ import {
 } from "./domain/forms";
 import { billsToShow, expectedAmount, skipReason, type RecurringBill } from "./domain/recurring";
 import { termEndNotice } from "./domain/handover";
-import { canRecord, canChangeRecord, LOCKED_RECORD } from "./domain/roles";
+import { canChangeRecord, canGetAvisos, canRecord, LOCKED_RECORD } from "./domain/roles";
 import { addAttachments, loadFormOptions, loadRecent, recordExpense, recordPayment, voidRecord } from "./db/records";
 import { addUser, AdminError, createFirstTerm, loadAdminState, setTenantNames, setTermEndMonth, updateUser } from "./db/admin";
 import { formatPhone } from "./domain/contact";
@@ -30,7 +30,8 @@ import { InstalarPage, OfflinePage } from "./views/install";
 import { MANIFEST, PWA_JS, SW_JS } from "./views/pwa";
 import { returnTo, withOk } from "./views/nav";
 import { assetCache } from "./views/assets";
-import { deleteSubscription, parseSubscription, saveSubscription, sendBillReminders, sendTest } from "./db/push";
+import { deleteSubscription, notifyApartment, parseSubscription, saveSubscription, sendBillReminders, sendFeeReminders, sendTest } from "./db/push";
+import { paymentRecorded, paymentVoided } from "./views/notices";
 import type { Vapid } from "./push/webpush";
 import { loadDirectory, loadPayeeProfile, savePayee } from "./db/directory";
 import { applyFeeChange, loadFees, previewFeeChange } from "./db/fees";
@@ -412,15 +413,14 @@ app.get("/app/inicio", async (c) => {
 
 // Notifications on this phone ("Avisos", src/db/push.ts). The page's script calls these with JSON; another site
 // can't, since a cross-site JSON request needs a CORS preflight this app never answers.
-const administers = (v: Viewer) => canRecord(v.role, false);
 app.get("/app/avisos/clave", (c) => {
   const vapid = vapidOf(c.env);
-  if (!vapid || !administers(c.get("viewer"))) return c.json({ error: "Avisos no disponibles." }, 404);
+  if (!vapid || !canGetAvisos(c.get("viewer"))) return c.json({ error: "Avisos no disponibles." }, 404);
   return c.json({ publicKey: vapid.publicKey });
 });
 app.post("/app/avisos", async (c) => {
   const v = c.get("viewer");
-  if (!vapidOf(c.env) || !administers(v)) return c.json({ error: "Avisos no disponibles." }, 404);
+  if (!vapidOf(c.env) || !canGetAvisos(v)) return c.json({ error: "Avisos no disponibles." }, 404);
   const sub = parseSubscription(await c.req.json().catch(() => null));
   if (!sub) return c.json({ error: "Suscripción no válida." }, 400);
   await saveSubscription(c.env.DB, v.email, sub, c.req.header("user-agent") ?? null);
@@ -434,9 +434,23 @@ app.delete("/app/avisos", async (c) => {
 app.post("/app/avisos/prueba", async (c) => {
   const vapid = vapidOf(c.env);
   const v = c.get("viewer");
-  if (!vapid || !administers(v)) return c.json({ error: "Avisos no disponibles." }, 404);
-  return c.json(await sendTest(c.env.DB, vapid, v.email, today(c.env), c.env.TIMEZONE));
+  if (!vapid || !canGetAvisos(v)) return c.json({ error: "Avisos no disponibles." }, 404);
+  const apt = v.apartmentId === null ? null : (await loadPublicData(c.env.DB)).apartments.find((a) => a.id === v.apartmentId);
+  const url = canRecord(v.role, false) ? "/app/gastos#por-pagar" : apt ? `/app/deptos/${apt.number}` : "/app/";
+  return c.json(await sendTest(c.env.DB, vapid, v.email, url));
 });
+
+/** Notifies an apartment about one of its payments after the response is sent, so the admin doesn't wait for it. */
+function tellApartment(c: Context<AppEnv>, apartmentId: number, which: typeof paymentRecorded, amountCents: number, paidOn: IsoDate) {
+  const vapid = vapidOf(c.env);
+  if (!vapid) return;
+  const t = today(c.env);
+  c.executionCtx.waitUntil(
+    notifyApartment(c.env.DB, vapid, apartmentId, t, c.env.TIMEZONE, (apt, status) => which(apt, amountCents, paidOn, status, t)).catch((e) =>
+      console.error(`Aviso de pago fallido: ${(e as Error).message}`),
+    ),
+  );
+}
 
 app.get("/app/pagos/nuevo", recorder, async (c) => {
   const [data, options] = await Promise.all([loadPublicData(c.env.DB), loadFormOptions(c.env.DB)]);
@@ -468,6 +482,7 @@ app.post("/app/pagos/nuevo", recorder, async (c) => {
   try {
     const p = validatePayment(form, { apartmentIds: options.apartments.map((a) => a.id), today: t, earliest: options.earliest });
     await recordPayment(c.env.DB, c.get("viewer"), p);
+    tellApartment(c, p.apartmentId, paymentRecorded, p.amountCents, p.paidOn);
     const apt = data.apartments.find((a) => a.id === p.apartmentId)!;
     return c.redirect(withOk(back.href, `Pago de ${apt.label} por ${formatCents(p.amountCents)} registrado.`), 303);
   } catch (e) {
@@ -521,6 +536,12 @@ app.post("/app/pagos/:id{[0-9]+}/anular", recorder, async (c) => {
   const { form } = await formOf(c);
   try {
     const done = await voidRecord(c.env.DB, c.get("viewer"), "payments", id, voidReason(form.motivo));
+    if (done) {
+      const p = await c.env.DB.prepare("SELECT apartment_id, amount_cents, paid_on FROM payments WHERE id = ?")
+        .bind(id)
+        .first<{ apartment_id: number; amount_cents: number; paid_on: string }>();
+      if (p) tellApartment(c, p.apartment_id, paymentVoided, p.amount_cents, p.paid_on);
+    }
     return c.redirect(`/app/pagos/${id}?${done ? "ok=Pago%20anulado." : "error=Ese%20pago%20ya%20estaba%20anulado."}`, 303);
   } catch (e) {
     if (!(e instanceof FormError)) throw e;
@@ -1176,6 +1197,12 @@ export default {
         sendBillReminders(env.DB, vapid, today(env), env.TIMEZONE).then(
           (r) => r.reminders && console.log(`Avisos: ${r.reminders} pagos, ${r.sent} enviados, ${r.failed} fallidos`),
           (e) => console.error(`Avisos fallidos: ${(e as Error).message}`),
+        ),
+      );
+      ctx.waitUntil(
+        sendFeeReminders(env.DB, vapid, today(env), env.TIMEZONE).then(
+          (r) => r.apartments && console.log(`Avisos de cuota: ${r.apartments} deptos, ${r.sent} enviados, ${r.failed} fallidos`),
+          (e) => console.error(`Avisos de cuota fallidos: ${(e as Error).message}`),
         ),
       );
       return;

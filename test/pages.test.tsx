@@ -296,3 +296,21 @@ describe("recording from the tabs", () => {
     expect(page).toMatch(/name="recurrente" value="4:2026-12-02" checked="" disabled=""/);
   });
 });
+
+describe("notifications for neighbours", () => {
+  it("asks on Resumen, and offers the box only on their own apartment", async () => {
+    const r = resumenModel(fixture(), "2026-11", TODAY);
+    const resumen = await html(<ResumenPage data={fixture()} today={TODAY} host="" m={r} viewer={VIEWER} priv={PRIV} />);
+    expect(resumen).toMatch(/id="avisos-invitacion"[^>]*data-resumen="1"/);
+    expect(resumen).toContain("¿Te avisamos de tu cuota?");
+
+    const own = await html(<DeptoPage data={fixture()} today={TODAY} host="" m={deptoModel(fixture(), 1, TODAY)!} viewer={VIEWER} priv={PRIV} />);
+    expect(own).toContain('id="avisos"');
+    const other = await html(<DeptoPage data={fixture()} today={TODAY} host="" m={deptoModel(fixture(), 2, TODAY)!} viewer={VIEWER} priv={PRIV} />);
+    expect(other).not.toContain('id="avisos"');
+    expect(other).not.toMatch(/data-resumen=/);
+
+    const noApartment = await html(<ResumenPage data={fixture()} today={TODAY} host="" m={r} viewer={{ ...VIEWER, apartmentId: null }} priv={PRIV} />);
+    expect(noApartment).not.toContain("avisos-invitacion");
+  });
+});

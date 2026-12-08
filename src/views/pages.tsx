@@ -10,6 +10,8 @@ import type { ApartmentRow, DeptoModel, GastosModel, ResumenModel } from "./mode
 import { Flash } from "./app";
 import { BillsSection, type DueBill } from "./recurring";
 import { CLIENT_SRC } from "./assets";
+import { AvisosBox } from "./avisos";
+import { avisosCopy } from "./avisos-copy";
 
 /**
  * viewer and priv are set only under /app, after login. canRecord: whoever
@@ -276,6 +278,7 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, view
             <RecordButton href={`/app/pagos/nuevo?depto=${m.apartmentId}&volver=/app/deptos/${m.number}`} icon="wallet" label={`Registrar pago de ${m.label}`} />
           )}
         </section>
+        {viewer && viewer.apartmentId === m.apartmentId && <AvisosBox intro={avisosCopy(viewer).box} />}
 
         <section class="stack" aria-labelledby="meses">
           <div class="row" style="align-items:center">
