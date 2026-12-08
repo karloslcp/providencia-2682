@@ -4,7 +4,7 @@ Maintenance fees and expenses for a 10-apartment building, replacing a Google Sh
 
 - **Public site, no login:** monthly report, each apartment's status and payment history (by apartment number), and the expense list with public labels.
 - **Installable:** neighbours can add it to their phone's home screen as an app (`/instalar`).
-- **Notifications:** the admin can get the bill reminders on their phone.
+- **Notifications:** the admin gets the bill reminders on their phone; each neighbour, their fee and their payments.
 - **Logged in:** tenants' and payees' names, private receipts, the Directorio, the Personal page, the building's funds, and, for whoever administers the building this year, the screens to record payments and expenses, pay recurring bills, change fees and hand over the role.
 
 Everything runs on Cloudflare's free plan: one Worker (TypeScript + [Hono](https://hono.dev)) serves the pages, D1 (SQLite) stores the data, R2 stores receipts and nightly backups, and Cloudflare Access handles login.

@@ -16,6 +16,11 @@ export function monthLower(p: Period): string {
   return `${MESES.at(month(p))!} ${p.slice(0, 4)}`;
 }
 
+/** "2026-11" → "noviembre" */
+export function monthName(p: Period): string {
+  return MESES.at(month(p))!;
+}
+
 /** "2026-11" → "Nov" */
 export function monthShort(p: Period): string {
   return capital(MESES_CORTOS.at(month(p))!);

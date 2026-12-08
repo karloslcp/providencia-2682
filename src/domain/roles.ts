@@ -63,6 +63,11 @@ export function effectiveRole(
  * pauses while a handover waits for the incoming admin's confirmation, so
  * the funds being handed over can't change under it.
  */
+/** Who can turn notifications on: whoever administers (the bills), and anyone who lives in an apartment (their fee). */
+export function canGetAvisos(v: { role: Role; apartmentId: number | null }): boolean {
+  return canRecord(v.role, false) || v.apartmentId !== null;
+}
+
 export function canRecord(role: Role | null, handoverAwaitingConfirmation: boolean): boolean {
   return role !== null && atLeast(role, "administracion") && !handoverAwaitingConfirmation;
 }

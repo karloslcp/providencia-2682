@@ -58,6 +58,14 @@ On any day, from the charges up to that month and the payments up to that day:
 | **Saldo a favor** | Everything paid, plus credit |
 | **Al corriente** | Everything paid, no credit |
 
+### Fee notifications
+
+For neighbours who turned on notifications, about their own apartment only (`src/domain/notify.ts`, `src/views/notices.ts`):
+
+- **Reminders** at 9:00 on the 15th, 20th, 25th and the last day of the month, while the apartment still owes. In 31-day months the 30th is skipped, so there are never two in a row. An apartment whose credit covers the month counts as paid. The text gives the amount: "Depto 2: falta tu cuota de diciembre · $1,200 · vence el 31 dic", or with older debt "Depto 2 debe $3,600 (3 meses)".
+- **When a payment is recorded**, right away: "Se registró tu pago de $1,200 (5 dic)", with where the apartment stands now (al corriente, with credit, or what's still owed).
+- **When a fee payment is voided**: "Se anuló un pago de $1,200 (5 dic)", with where it stands now, so a confirmation that no longer counts isn't left standing.
+
 ## The monthly report
 
 `src/domain/report.ts`

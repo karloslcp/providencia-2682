@@ -52,7 +52,7 @@ flowchart LR
 | `/instalar` | `/app/instalar` | How to install the site as an app on the phone (below) |
 | `/abrir` | | Where the installed app opens: the logged-in home with a working session, the public one otherwise |
 | `/sin-conexion` | | Shown by the service worker when a page can't load |
-| | `/app/avisos`, `/app/avisos/clave`, `/app/avisos/prueba` | JSON, for the notifications box: save or remove this phone (POST, DELETE), get the public key, send a test. Only for whoever administers (role Administración or above) |
+| | `/app/avisos`, `/app/avisos/clave`, `/app/avisos/prueba` | JSON, for the notifications box: save or remove this phone (POST, DELETE), get the public key, send a test. For whoever administers and anyone linked to an apartment |
 
 Plus `/favicon.svg`, `/favicon.png`, `/favicon.ico`, `/apple-touch-icon.png`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable.png`, `/icon-badge.png` (the building icon, `src/views/icon.ts`; the badge is the white shape Android shows in the status bar), `/manifest.webmanifest`, `/sw.js`, `/pwa.js`, `/qr.svg`, `/registro.js`, `/styles.css`, `/robots.txt` (nothing is indexed) and `/health`.
 
@@ -93,13 +93,17 @@ The site can be installed on a phone's home screen as a Progressive Web App (`sr
 
 ### Notifications
 
-Whoever administers the building can get the bill reminders on their phone as notifications ("avisos"), using Web Push (`src/push/webpush.ts`, `src/db/push.ts`, `src/domain/notify.ts`).
+Notifications ("avisos") use Web Push (`src/push/webpush.ts`, `src/db/push.ts`, `src/domain/notify.ts`, texts in `src/views/notices.ts`). There are two audiences:
 
-- **Turning them on:** the admin home has "Avisos en este celular" (`src/views/avisos.tsx`): turn them on or off for that phone, and send a test. In the installed app, whoever can record is also asked once, at the top of the page ("¿Te avisamos de los pagos?"); "Ahora no" is remembered on that phone. The browser's own permission question can only appear after a tap, which is why it's a button and not automatic.
-- **Where they work:** Chrome on Android (browser or installed app) and the installed app on iPhone (iOS 16.4 or newer). Safari on iPhone can't receive them unless the app is installed, and the box says so.
-- **What's stored:** one row per phone in `push_subscriptions`: the push service's address for that phone and its keys. Who receives them is decided each morning: whoever can record that day. Someone who stops administering stops getting them without anyone removing anything. A phone that uninstalls the app or blocks notifications is deleted the next time the push service says it's gone.
-- **Sending:** at 9:00 the cron works out the day's reminders, records them in `push_sent` (so a second run doesn't repeat them) and sends one notification per phone. Each is signed with the site's VAPID key, so the push services know it comes from us, and encrypted for that phone, so the push service can't read it. The code uses only Web Crypto, no libraries; `test/webpush.test.ts` checks it by decrypting with Node's crypto.
-- **Tapping one** opens Gastos at "Por pagar", in the installed app if it's open (`/sw.js`).
+- **Whoever administers** (the admin on duty, substitutes, superadmins): the bills in "Por pagar". Tapping one opens Gastos at "Por pagar".
+- **Each apartment's neighbours** (users linked to that apartment): their fee, and their payments as they're recorded or voided. Only that apartment's phones get them. Tapping one opens the apartment's page.
+
+Someone who is both (an admin who lives in the building) gets both. The rules for when are in [business-rules.md](business-rules.md#recurring-bills) and [business-rules.md](business-rules.md#fee-notifications).
+
+- **Turning them on:** "Avisos en este celular" (`src/views/avisos.tsx`) turns them on or off for that phone and sends a test. It's on the admin home and on your own apartment's page. Everyone with an account is also asked once ("¿Te avisamos de tu cuota?" or "¿Te avisamos de los pagos?"): at the top of every page in the installed app, and at the top of Resumen in the browser. On an iPhone without the app installed, it offers the steps to install it instead. "Ahora no" is remembered on that phone for 30 days. The browser's own permission question can only appear after a tap, which is why it's a button and not automatic. Texts by audience: `src/views/avisos-copy.ts`.
+- **Where they work:** Chrome on Android (browser or installed app) and the installed app on iPhone (iOS 16.4 or newer). Safari on iPhone can't receive them unless the app is installed.
+- **What's stored:** one row per phone in `push_subscriptions`: the push service's address for that phone and its keys, and whose it is. Who receives what is decided when sending, from that person's account that day: their role for the bills, their apartment for the fee. Someone who stops administering, or moves, stops getting them without anyone removing anything. A phone that uninstalls the app or blocks notifications is deleted the next time the push service says it's gone.
+- **Sending:** at 9:00 the cron works out the day's bill and fee reminders and records them (`push_sent`, `fee_reminders_sent`) so a second run doesn't repeat them. Payment notices go out right after the payment is recorded or voided, in the background (`waitUntil`), so the admin doesn't wait for them. Each is signed with the site's VAPID key, so the push services know it comes from us, and encrypted for that phone, so the push service can't read it. The code uses only Web Crypto, no libraries; `test/webpush.test.ts` checks it by decrypting with Node's crypto.
 - **Keys:** `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are Worker secrets, made once with `npm run vapid-keys` ([deploy.md](deploy.md#9-notifications)). Without them, nothing about notifications is shown. Making new keys means everyone has to turn notifications on again.
 
 ## Signing in

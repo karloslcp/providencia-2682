@@ -4,7 +4,8 @@ import { formatCents } from "../domain/money";
 import type { Period } from "../domain/dates";
 import { monthLower, monthTitle, dayShortYear } from "./format";
 import type { Viewer } from "../db/session";
-import { canRecord } from "../domain/roles";
+import { canGetAvisos } from "../domain/roles";
+import { avisosCopy } from "./avisos-copy";
 import { STYLES_HREF, PWA_SRC } from "./assets";
 
 export type Tab = "resumen" | "deptos" | "gastos" | "personal" | "usuarios" | "inicio" | "traspaso" | "directorio" | "instalar";
@@ -260,17 +261,30 @@ export const Layout: FC<{
           </header>
         )}
         <div class="wrap" id="contenido">
-          {viewer && canRecord(viewer.role, viewer.handoverPending) && (
-            // Offered once, in the installed app, to whoever administers the building (/pwa.js decides when).
-            <section id="avisos-invitacion" class="card stack avisos-invite" aria-labelledby="avisos-invitacion-titulo" hidden>
+          {viewer && canGetAvisos(viewer) && (
+            // Asked of everyone with an account: in the installed app on any page, in the browser on Resumen.
+            // On an iPhone without the app installed, it offers the steps to install it instead. /pwa.js decides.
+            <section
+              id="avisos-invitacion"
+              class="card stack avisos-invite"
+              aria-labelledby="avisos-invitacion-titulo"
+              data-resumen={tab === "resumen" ? "1" : undefined}
+              hidden
+            >
               <h2 id="avisos-invitacion-titulo">
-                <Icon name="bell" size={20} /> ¿Te avisamos de los pagos?
+                <Icon name="bell" size={20} /> {avisosCopy(viewer).inviteTitle}
               </h2>
-              <p>Te mandamos un aviso a este celular cuando haya un pago por hacer: el recibo de luz, el agua, el pago semanal…</p>
+              <p>{avisosCopy(viewer).inviteBody}</p>
+              <p data-variante="instalar" hidden>
+                En iPhone, los avisos llegan a la app instalada. Instálala y actívalos desde ahí.
+              </p>
               <div class="actions">
-                <button type="button" class="primary" data-accion="activar">
+                <button type="button" class="primary" data-accion="activar" data-variante="pedir">
                   Sí, avisarme
                 </button>
+                <a class="btn primary-btn" href="/app/instalar" data-variante="instalar" hidden>
+                  Ver cómo instalarla
+                </a>
                 <button type="button" class="link-button" data-accion="ahora-no">
                   Ahora no
                 </button>

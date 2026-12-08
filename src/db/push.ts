@@ -1,12 +1,21 @@
 import type { IsoDate } from "../domain/dates";
-import { noticeFor, remindersFor, type Notice } from "../domain/notify";
+import { apartmentStatus, type ApartmentStatus } from "../domain/ledger";
+import { isFeeReminderDay, noticeFor, remindersFor, type Notice } from "../domain/notify";
 import { canRecord } from "../domain/roles";
 import { sendPush, type PushSubscriptionKeys, type Vapid } from "../push/webpush";
 import { dayShort } from "../views/format";
+import { feeReminder } from "../views/notices";
+import { loadPublicData, type PublicData } from "./public";
 import { loadRecurring } from "./recurring";
 import { loadViewer } from "./session";
 
-/** Notifications ("avisos") for whoever administers the building, on the phones where they turned them on. */
+/**
+ * Notifications ("avisos"), on the phones where people turned them on:
+ * - for whoever administers the building, the bills to pay (sendBillReminders);
+ * - for each apartment's neighbours, their fee (sendFeeReminders) and their
+ *   payments as they're recorded or voided (notifyApartment).
+ */
+
 
 const ENDPOINT = /^https:\/\/[^\s/]+\/\S+$/;
 const B64URL = /^[A-Za-z0-9_-]+$/;
@@ -75,10 +84,8 @@ async function deliver(db: D1Database, rows: Row[], notice: Notice, vapid: Vapid
 }
 
 /** The subscriptions of people who can record today (the admin on duty, substitutes, superadmins). */
-async function recipients(db: D1Database, today: IsoDate, timeZone: string, onlyEmail?: string): Promise<Row[]> {
-  const { results } = onlyEmail
-    ? await db.prepare("SELECT id, email, endpoint, p256dh, auth FROM push_subscriptions WHERE email = ? COLLATE NOCASE").bind(onlyEmail).all<Row>()
-    : await db.prepare("SELECT id, email, endpoint, p256dh, auth FROM push_subscriptions").all<Row>();
+async function recipients(db: D1Database, today: IsoDate, timeZone: string): Promise<Row[]> {
+  const { results } = await db.prepare("SELECT id, email, endpoint, p256dh, auth FROM push_subscriptions").all<Row>();
   const allowed = new Map<string, boolean>();
   for (const email of new Set(results.map((r) => r.email.toLowerCase()))) {
     const v = await loadViewer(db, email, today, timeZone);
@@ -107,12 +114,77 @@ export async function sendBillReminders(db: D1Database, vapid: Vapid, today: Iso
 }
 
 /** "Enviar aviso de prueba": to this person's phones only. */
-export async function sendTest(db: D1Database, vapid: Vapid, email: string, today: IsoDate, timeZone: string) {
-  const notice: Notice = {
-    title: "Así se verán los avisos",
-    body: "Te avisaremos aquí cuando haya un pago por hacer.",
-    url: "/app/gastos#por-pagar",
-    tag: "prueba",
-  };
-  return deliver(db, await recipients(db, today, timeZone, email), notice, vapid);
+export async function sendTest(db: D1Database, vapid: Vapid, email: string, url: string) {
+  const notice: Notice = { title: "Así se verán los avisos", body: "Te avisaremos aquí cuando haya algo que necesites saber.", url, tag: "prueba" };
+  const { results } = await db
+    .prepare("SELECT id, email, endpoint, p256dh, auth FROM push_subscriptions WHERE email = ? COLLATE NOCASE")
+    .bind(email)
+    .all<Row>();
+  return deliver(db, results, notice, vapid);
+}
+
+/** The subscriptions of everyone with an active account linked to this apartment. */
+async function apartmentRecipients(db: D1Database, apartmentId: number): Promise<Row[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT s.id, s.email, s.endpoint, s.p256dh, s.auth FROM push_subscriptions s
+       JOIN users u ON u.email = s.email COLLATE NOCASE
+       WHERE u.apartment_id = ? AND u.active = 1`,
+    )
+    .bind(apartmentId)
+    .all<Row>();
+  return results;
+}
+
+const statusOf = (data: PublicData, apartmentId: number, today: IsoDate) =>
+  apartmentStatus(
+    data.charges.filter((c) => c.apartmentId === apartmentId),
+    data.payments.filter((p) => p.apartmentId === apartmentId),
+    today,
+  );
+
+/**
+ * The morning job, on the 15th, 20th, 25th and last day: each apartment that
+ * still owes gets its own reminder, only on its own phones. fee_reminders_sent
+ * stops a second run from repeating them.
+ */
+export async function sendFeeReminders(db: D1Database, vapid: Vapid, today: IsoDate, timeZone: string) {
+  if (!isFeeReminderDay(today)) return { apartments: 0, sent: 0, failed: 0 };
+  const data = await loadPublicData(db, timeZone);
+  let apartments = 0;
+  let sent = 0;
+  let failed = 0;
+  for (const apt of data.apartments) {
+    const notice = feeReminder(apt, statusOf(data, apt.id, today), today);
+    if (!notice) continue;
+    const rows = await apartmentRecipients(db, apt.id);
+    if (rows.length === 0) continue;
+    const claim = await db.prepare("INSERT OR IGNORE INTO fee_reminders_sent (sent_on, apartment_id) VALUES (?, ?)").bind(today, apt.id).run();
+    if (!claim.meta.changes) continue;
+    apartments++;
+    const r = await deliver(db, rows, notice, vapid);
+    sent += r.sent;
+    failed += r.failed;
+  }
+  return { apartments, sent, failed };
+}
+
+/**
+ * Tells an apartment's neighbours about one of their payments, with where the
+ * apartment stands now (after a payment is recorded or voided).
+ */
+export async function notifyApartment(
+  db: D1Database,
+  vapid: Vapid,
+  apartmentId: number,
+  today: IsoDate,
+  timeZone: string,
+  notice: (apt: { number: number; label: string }, status: ApartmentStatus) => Notice,
+) {
+  const rows = await apartmentRecipients(db, apartmentId);
+  if (rows.length === 0) return { sent: 0, failed: 0 };
+  const data = await loadPublicData(db, timeZone);
+  const apt = data.apartments.find((a) => a.id === apartmentId);
+  if (!apt) return { sent: 0, failed: 0 };
+  return deliver(db, rows, notice(apt, statusOf(data, apartmentId, today)), vapid);
 }

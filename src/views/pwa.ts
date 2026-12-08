@@ -184,7 +184,20 @@ export const PWA_JS = `
       return out;
     };
     var current = function () { return navigator.serviceWorker.ready.then(function (r) { return r.pushManager.getSubscription(); }); };
-    var dismissed = function () { try { return localStorage.getItem("avisos-invitacion") === "no"; } catch (e) { return false; } };
+    // "Ahora no" is remembered on this phone for 30 days; then the invitation may show once more.
+    var dismissed = function () {
+      try {
+        var v = localStorage.getItem("avisos-invitacion");
+        return !!v && (v === "no" || Date.now() - Number(v) < 30 * 24 * 3600 * 1000);
+      } catch (e) { return false; }
+    };
+    // In the installed app it can show on any page; in the browser, only on Resumen.
+    var onResumen = !!invite && invite.hasAttribute("data-resumen");
+    var invitation = function (variant) {
+      if (!invite || dismissed()) return;
+      Array.prototype.forEach.call(invite.querySelectorAll("[data-variante]"), function (el) { el.hidden = el.getAttribute("data-variante") !== variant; });
+      invite.hidden = false;
+    };
 
     var refresh = function () {
       if (Notification.permission === "denied") return state("bloqueado");
@@ -237,25 +250,31 @@ export const PWA_JS = `
 
     document.addEventListener("click", function (event) {
       var b = event.target.closest && event.target.closest("[data-accion]");
-      if (!b || !key) return;
+      if (!b) return;
       var action = b.getAttribute("data-accion");
+      if (action !== "ahora-no" && !key) return;
       if (action === "activar") enable();
       else if (action === "desactivar") disable();
       else if (action === "prueba") test(b);
       else if (action === "ahora-no") {
-        try { localStorage.setItem("avisos-invitacion", "no"); } catch (e) {}
+        try { localStorage.setItem("avisos-invitacion", String(Date.now())); } catch (e) {}
         invite.hidden = true;
       }
     });
 
-    if (!supported) { state(ios && !standalone ? "ios" : "no"); return; }
+    if (!supported) {
+      state(ios && !standalone ? "ios" : "no");
+      // Safari on iPhone can't get notifications until the app is installed: offer that instead.
+      if (ios && !standalone && onResumen) invitation("instalar");
+      return;
+    }
     fetch("/app/avisos/clave", { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
         if (!j || !j.publicKey) return; // not configured: everything stays hidden
         key = j.publicKey;
         if (box) refresh();
-        if (invite && standalone && Notification.permission === "default" && !dismissed()) invite.hidden = false;
+        if ((standalone || onResumen) && Notification.permission === "default") invitation("pedir");
       })
       .catch(function () {});
   }
