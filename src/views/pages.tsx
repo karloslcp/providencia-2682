@@ -281,24 +281,28 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, view
         {viewer && viewer.apartmentId === m.apartmentId && <AvisosBox intro={avisosCopy(viewer).box} />}
 
         <section class="stack" aria-labelledby="meses">
-          <div class="row" style="align-items:center">
-            <h2 id="meses">Cuotas de {m.year}</h2>
-            <div style="display:flex;gap:4px">
-              {m.prevYear ? (
-                <a class="round" href={`${base}/deptos/${m.number}?anio=${m.prevYear}`} aria-label={`Año ${m.prevYear}`}>
-                  ‹
-                </a>
-              ) : (
-                <span class="round" aria-disabled="true" />
-              )}
-              {m.nextYear ? (
-                <a class="round" href={`${base}/deptos/${m.number}?anio=${m.nextYear}`} aria-label={`Año ${m.nextYear}`}>
-                  ›
-                </a>
-              ) : (
-                <span class="round" aria-disabled="true" />
-              )}
+          {/* The same layout as the month switcher on the other pages: ‹ title › */}
+          <div class="month">
+            {m.prevYear ? (
+              <a class="round" href={`${base}/deptos/${m.number}?anio=${m.prevYear}`} aria-label={`Año anterior: ${m.prevYear}`}>
+                ‹
+              </a>
+            ) : (
+              <span class="round" aria-disabled="true" />
+            )}
+            <div class="label">
+              <div class="eyebrow">Cuotas del año</div>
+              <h2 id="meses" class="name">
+                {m.year}
+              </h2>
             </div>
+            {m.nextYear ? (
+              <a class="round" href={`${base}/deptos/${m.number}?anio=${m.nextYear}`} aria-label={`Año siguiente: ${m.nextYear}`}>
+                ›
+              </a>
+            ) : (
+              <span class="round" aria-disabled="true" />
+            )}
           </div>
           <ul class="months">
             {m.months.map((mo) => (

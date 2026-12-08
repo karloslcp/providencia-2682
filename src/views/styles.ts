@@ -48,7 +48,7 @@ h2{margin:0;font-size:1.22rem;font-weight:700}
 .month{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .month .label{text-align:center}
 .month .eyebrow{font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-.month .name{font-size:1.33rem;font-weight:700}
+.month .name{font-size:1.33rem;font-weight:700;margin:0}
 .round{width:48px;height:48px;border-radius:24px;border:1px solid #C9C4B8;background:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:1.2rem;color:var(--ink);text-decoration:none}
 .round[aria-disabled=true]{visibility:hidden}
 /* funds */
