@@ -1,11 +1,11 @@
 import type { FC } from "hono/jsx";
-import type { IsoDate } from "../domain/dates";
+import type { IsoDate, Period } from "../domain/dates";
 import { formatCents } from "../domain/money";
 import type { PublicData } from "../db/public";
 import type { PrivateExtras } from "../db/private";
 import type { Viewer } from "../db/session";
-import { Icon, Layout, MonthSwitcher, StatusPill, statusDetail, ReceiptBadge } from "./components";
-import { dayLong, dayShort, dayShortYear, monthShort } from "./format";
+import { Icon, Layout, MonthSwitcher, StatusPill, statusDetail, ReceiptBadge, type Tab } from "./components";
+import { dayLong, dayShort, dayShortYear, monthLower, monthShort } from "./format";
 import type { ApartmentRow, DeptoModel, GastosModel, ResumenModel } from "./model";
 import { Flash } from "./app";
 import { BillsSection, type DueBill } from "./recurring";
@@ -30,13 +30,20 @@ const RecordButton: FC<{ href: string; icon: "wallet" | "receipt"; label: string
 
 const METHOD = (m: string | null | undefined) => (m === "transfer" ? "Transferencia" : m === "cash" ? "Efectivo" : "Sin indicar");
 
-const ApartmentList: FC<{ rows: ApartmentRow[]; showPaid: boolean; base: string; priv?: PrivateExtras }> = ({ rows, showPaid, base, priv }) => (
+/** from: the page the list is on, so the apartment's back link returns there. */
+const ApartmentList: FC<{ rows: ApartmentRow[]; showPaid: boolean; base: string; priv?: PrivateExtras; from?: "resumen" }> = ({
+  rows,
+  showPaid,
+  base,
+  priv,
+  from,
+}) => (
   <ul class="list">
     {rows.map((a) => {
       const detail = statusDetail(a.status);
       return (
         <li>
-          <a class="apt" href={`${base}/deptos/${a.number}`}>
+          <a class="apt" href={`${base}/deptos/${a.number}${from ? `?desde=${from}` : ""}`}>
             <span class="who">
               {a.label}
               {priv?.tenantNames.get(a.id) && <div class="who-name">{priv.tenantNames.get(a.id)}</div>}
@@ -144,7 +151,7 @@ export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, hos
               {m.upToDate} al corriente · {m.owing} con pago pendiente
             </span>
           </div>
-          <ApartmentList rows={m.apartments} showPaid base={base} priv={priv} />
+          <ApartmentList rows={m.apartments} showPaid base={base} priv={priv} from="resumen" />
           <Legend />
         </section>
 
@@ -206,18 +213,93 @@ export const ResumenPage: FC<Common & { m: ResumenModel }> = ({ data, today, hos
   );
 };
 
-export const DeptosPage: FC<Common & { rows: ApartmentRow[] }> = ({ data, today, rows, viewer, priv, canRecord, ok }) => (
+/** The month's collection: how much of this month's fees came in, and what's still owed (this month's and earlier). */
+const Cobranza: FC<{ period: Period; report: ResumenModel["report"] }> = ({ period, report: r }) => {
+  const collected = r.cuotasPagadasCents;
+  const pct = collected + r.cuotasMesNoPagadasCents === 0 ? 100 : Math.round((100 * collected) / (collected + r.cuotasMesNoPagadasCents));
+  return (
+    <section class="card stack" aria-labelledby="cobranza">
+      <h2 id="cobranza">Cobranza de {monthLower(period)}</h2>
+      <div class="bar" style="height:12px">
+        <span style={`width:${pct}%;height:12px;background:var(--ok)`} />
+      </div>
+      <div class="row">
+        <span>
+          Cobrado <b class="num">{formatCents(collected)}</b>
+        </span>
+        <span>
+          Falta <b class="num">{formatCents(r.cuotasMesNoPagadasCents + r.cuotasAnterioresNoPagadasCents)}</b>
+        </span>
+      </div>
+    </section>
+  );
+};
+
+/** The Deptos tab, for admins: record a payment, the month's collection, and every apartment. */
+export const DeptosPage: FC<Common & { rows: ApartmentRow[]; period: Period; report: ResumenModel["report"] }> = ({
+  data,
+  today,
+  rows,
+  period,
+  report,
+  viewer,
+  priv,
+  canRecord,
+  ok,
+}) => (
   <Layout title="Departamentos" tab="deptos" buildingName={data.buildingName} term={data.term} viewer={viewer}>
     <main>
       <Flash ok={ok} />
       {canRecord && <RecordButton href="/app/pagos/nuevo?volver=/app/deptos" icon="wallet" label="Registrar pago de cuota" />}
+      <Cobranza period={period} report={report} />
       <section class="stack" aria-labelledby="deptos">
         <div class="row">
           <h2 id="deptos">Departamentos</h2>
           <span class="small muted">al {dayShortYear(today)}</span>
         </div>
-        <ApartmentList rows={rows} showPaid={false} base={viewer ? "/app" : ""} priv={priv} />
+        <ApartmentList rows={rows} showPaid base="/app" priv={priv} />
         <Legend />
+      </section>
+    </main>
+  </Layout>
+);
+
+/** "Mi depto" for someone not logged in: what they'd see with an account, so they ask for one. */
+export const MiDeptoLockedPage: FC<{ data: PublicData }> = ({ data }) => (
+  <Layout title="Mi depto" tab="midepto" buildingName={data.buildingName} term={data.term}>
+    <main>
+      <section class="card stack" style="text-align:center;align-items:center;padding:28px 20px">
+        <span class="menu-icon" style="width:56px;height:56px">
+          <Icon name="lock" size={28} />
+        </span>
+        <h2 style="font-size:1.5rem">Mi depto</h2>
+        <p style="margin:0">
+          Tus cuotas y pagos en un solo lugar, con avisos en tu celular cuando se registre un pago o si tu cuota sigue pendiente.
+        </p>
+        <p class="muted" style="margin:0">
+          Para verlo, entra con el correo que diste a la administración.
+        </p>
+        <a class="btn primary-btn" href="/app/mi-depto" style="width:100%">
+          Entrar a mi depto
+        </a>
+        <p class="small muted" style="margin:0">
+          ¿No tienes acceso? Pídelo a la administración: solo necesitas un correo.
+        </p>
+      </section>
+    </main>
+  </Layout>
+);
+
+/** "Mi depto" for an account that isn't linked to an apartment. */
+export const NoApartmentPage: FC<{ data: PublicData; viewer: Viewer }> = ({ data, viewer }) => (
+  <Layout title="Mi depto" tab="midepto" buildingName={data.buildingName} term={data.term} viewer={viewer}>
+    <main>
+      <section class="card stack">
+        <h2>Tu cuenta no tiene un depto</h2>
+        <p style="margin:0">
+          Pide a la administración que la ligue a tu departamento para ver aquí tus cuotas y pagos. Mientras tanto, el estado de cada depto
+          está en el <a href="/app/">Resumen</a>.
+        </p>
       </section>
     </main>
   </Layout>
@@ -231,33 +313,58 @@ const MONTH_LABEL: Record<DeptoModel["months"][number]["state"], string> = {
   none: "—",
 };
 
-export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, viewer, priv, canRecord, ok }) => {
-  const base = viewer ? "/app" : "";
+/**
+ * One apartment. path: this page's own address (the year arrows add ?anio=
+ * to it), e.g. /app/mi-depto or /deptos/4?desde=resumen. back: where the
+ * back link goes; none on "Mi depto", which is a tab of its own.
+ */
+export const DeptoPage: FC<Common & { m: DeptoModel; path: string; back: { href: string; label: string } | null; tab: Tab }> = ({
+  data,
+  today,
+  m,
+  path,
+  back,
+  tab,
+  viewer,
+  priv,
+  canRecord,
+  ok,
+}) => {
+  const yearHref = (y: number) => `${path}${path.includes("?") ? "&" : "?"}anio=${y}`;
   const tenant = priv?.tenantNames.get(m.apartmentId);
   const detail = statusDetail(m.status);
   const owed = m.status.kind === "mes-en-curso" || m.status.kind === "con-adeudos" ? m.status.owedCents : 0;
   return (
     <Layout
       title={m.label}
-      tab="deptos"
+      tab={tab}
       buildingName={data.buildingName}
       term={data.term}
       viewer={viewer}
+      // Reached from a list, it's a detail page with a back link; as "Mi depto" it's a tab, so the tabs stay.
       header={
-        <header class="top detail">
-          <div class="wrap">
-            <a class="back" href={`${base}/deptos`}>
-              ‹ Departamentos
-            </a>
-            <h1>{m.label}</h1>
-            {tenant && <p class="sub">{tenant}</p>}
-            {m.feeCents !== null && <p class="sub">Cuota mensual: {formatCents(m.feeCents)}</p>}
-          </div>
-        </header>
+        back ? (
+          <header class="top detail">
+            <div class="wrap">
+              <a class="back" href={back.href}>
+                ‹ {back.label}
+              </a>
+              <h1>{m.label}</h1>
+              {tenant && <p class="sub">{tenant}</p>}
+              {m.feeCents !== null && <p class="sub">Cuota mensual: {formatCents(m.feeCents)}</p>}
+            </div>
+          </header>
+        ) : undefined
       }
     >
       <main>
         <Flash ok={ok} />
+        {!back && (
+          <div class="page-title">
+            <h2>{m.label}</h2>
+            {m.feeCents !== null && <p class="muted">Cuota mensual: {formatCents(m.feeCents)}</p>}
+          </div>
+        )}
         <section class="card stack" aria-labelledby="estado">
           <h2 id="estado" class="muted" style="font-size:.9rem;font-weight:600">
             Estado al {dayLong(today)}
@@ -284,7 +391,7 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, view
           {/* The same layout as the month switcher on the other pages: ‹ title › */}
           <div class="month">
             {m.prevYear ? (
-              <a class="round" href={`${base}/deptos/${m.number}?anio=${m.prevYear}`} aria-label={`Año anterior: ${m.prevYear}`}>
+              <a class="round" href={yearHref(m.prevYear)} aria-label={`Año anterior: ${m.prevYear}`}>
                 ‹
               </a>
             ) : (
@@ -297,7 +404,7 @@ export const DeptoPage: FC<Common & { m: DeptoModel }> = ({ data, today, m, view
               </h2>
             </div>
             {m.nextYear ? (
-              <a class="round" href={`${base}/deptos/${m.number}?anio=${m.nextYear}`} aria-label={`Año siguiente: ${m.nextYear}`}>
+              <a class="round" href={yearHref(m.nextYear)} aria-label={`Año siguiente: ${m.nextYear}`}>
                 ›
               </a>
             ) : (

@@ -28,7 +28,8 @@ import { backupDatabase } from "./db/backup";
 import { createMonthlyCharges } from "./db/charges";
 import { InstalarPage, OfflinePage } from "./views/install";
 import { MANIFEST, PWA_JS, SW_JS } from "./views/pwa";
-import { returnTo, withOk } from "./views/nav";
+import { deptoNav, returnTo, withOk } from "./views/nav";
+import { administers } from "./views/components";
 import { assetCache } from "./views/assets";
 import { deleteSubscription, notifyApartment, parseSubscription, saveSubscription, sendBillReminders, sendFeeReminders, sendTest } from "./db/push";
 import { paymentRecorded, paymentVoided } from "./views/notices";
@@ -63,7 +64,7 @@ import { QR_SVG } from "./views/qr";
 import { ICON_180_PNG, ICON_32_PNG, ICON_SVG, ICON_192_PNG, ICON_512_PNG, ICON_MASKABLE_PNG, ICON_BADGE_PNG } from "./views/icon";
 import { SuplentesPage, TraspasoPage } from "./views/handover";
 import { RecurrenteFormPage, RecurrentesPage } from "./views/recurring";
-import { DeptoPage, DeptosPage, GastosPage, NotFoundPage, ResumenPage } from "./views/pages";
+import { DeptoPage, DeptosPage, GastosPage, MiDeptoLockedPage, NoApartmentPage, NotFoundPage, ResumenPage } from "./views/pages";
 import { apartmentRows, deptoModel, gastosModel, pickPeriod, previewPayment, resumenModel, periodBounds } from "./views/model";
 
 export interface Env {
@@ -170,18 +171,17 @@ app.get("/", async (c) => {
   return c.html(<ResumenPage data={data} today={t} host={new URL(c.req.url).host} m={m} />);
 });
 
-app.get("/deptos", async (c) => {
-  const data = await loadPublicData(c.env.DB);
-  const t = today(c.env);
-  return c.html(<DeptosPage data={data} today={t} host="" rows={apartmentRows(data, t.slice(0, 7), t)} />);
-});
+// The list of apartments is on Resumen; logged out, "Mi depto" invites to log in.
+app.get("/mi-depto", async (c) => c.html(<MiDeptoLockedPage data={await loadPublicData(c.env.DB)} />));
 
 app.get("/deptos/:number{[0-9]+}", async (c) => {
   const data = await loadPublicData(c.env.DB);
   const t = today(c.env);
-  const m = deptoModel(data, Number(c.req.param("number")), t, Number(c.req.query("anio")) || undefined);
+  const number = Number(c.req.param("number"));
+  const m = deptoModel(data, number, t, Number(c.req.query("anio")) || undefined);
   if (!m) return c.html(<NotFoundPage buildingName={data.buildingName} />, 404);
-  return c.html(<DeptoPage data={data} today={t} host="" m={m} />);
+  const { back, tab } = deptoNav({ loggedIn: false, admin: false, own: false, fromResumen: true });
+  return c.html(<DeptoPage data={data} today={t} host="" m={m} path={`/deptos/${number}`} back={back} tab={tab} />);
 });
 
 app.get("/gastos", async (c) => {
@@ -249,10 +249,12 @@ app.get("/app/", async (c) => {
   return c.html(<ResumenPage data={data} priv={priv} viewer={c.get("viewer")} today={t} host={new URL(c.req.url).host} m={m} />);
 });
 
+// Deptos is the admins' tab; everyone else has "Mi depto", and every apartment's status on Resumen.
 app.get("/app/deptos", async (c) => {
+  const v = c.get("viewer");
+  if (!administers(v)) return c.redirect("/app/mi-depto", 302);
   const { data, priv } = await loadAll(c.env);
   const t = today(c.env);
-  const v = c.get("viewer");
   return c.html(
     <DeptosPage
       data={data}
@@ -261,6 +263,8 @@ app.get("/app/deptos", async (c) => {
       today={t}
       host=""
       rows={apartmentRows(data, t.slice(0, 7), t)}
+      period={t.slice(0, 7)}
+      report={resumenModel(data, t.slice(0, 7), t).report}
       canRecord={canRecord(v.role, v.handoverPending)}
       ok={c.req.query("ok")}
     />,
@@ -270,10 +274,52 @@ app.get("/app/deptos", async (c) => {
 app.get("/app/deptos/:number{[0-9]+}", async (c) => {
   const { data, priv } = await loadAll(c.env);
   const t = today(c.env);
-  const m = deptoModel(data, Number(c.req.param("number")), t, Number(c.req.query("anio")) || undefined);
+  const number = Number(c.req.param("number"));
+  const m = deptoModel(data, number, t, Number(c.req.query("anio")) || undefined);
   if (!m) return c.html(<NotFoundPage buildingName={data.buildingName} />, 404);
   const v = c.get("viewer");
-  return c.html(<DeptoPage data={data} priv={priv} viewer={v} today={t} host="" m={m} canRecord={canRecord(v.role, v.handoverPending)} ok={c.req.query("ok")} />);
+  const fromResumen = c.req.query("desde") === "resumen";
+  const { back, tab } = deptoNav({ loggedIn: true, admin: administers(v), own: v.apartmentId === m.apartmentId, fromResumen });
+  return c.html(
+    <DeptoPage
+      data={data}
+      priv={priv}
+      viewer={v}
+      today={t}
+      host=""
+      m={m}
+      path={`/app/deptos/${number}${fromResumen ? "?desde=resumen" : ""}`}
+      back={back}
+      tab={tab}
+      canRecord={canRecord(v.role, v.handoverPending)}
+      ok={c.req.query("ok")}
+    />,
+  );
+});
+
+// "Mi depto": your own apartment, as a tab of its own (no back link).
+app.get("/app/mi-depto", async (c) => {
+  const { data, priv } = await loadAll(c.env);
+  const t = today(c.env);
+  const v = c.get("viewer");
+  const apt = data.apartments.find((a) => a.id === v.apartmentId);
+  if (!apt) return c.html(<NoApartmentPage data={data} viewer={v} />);
+  const m = deptoModel(data, apt.number, t, Number(c.req.query("anio")) || undefined)!;
+  return c.html(
+    <DeptoPage
+      data={data}
+      priv={priv}
+      viewer={v}
+      today={t}
+      host=""
+      m={m}
+      path="/app/mi-depto"
+      back={null}
+      tab="midepto"
+      canRecord={canRecord(v.role, v.handoverPending)}
+      ok={c.req.query("ok")}
+    />,
+  );
 });
 
 app.get("/app/gastos", async (c) => {
@@ -392,14 +438,12 @@ app.get("/app/inicio", async (c) => {
     loadRecent(c.env.DB),
     loadRecurring(c.env.DB),
   ]);
-  const m = resumenModel(data, t.slice(0, 7), t);
   const notice = state.openTerm ? termEndNotice(state.termEndMonth, state.openTerm.startedAt.slice(0, 10), t) : null;
   const due = billsToShow(recurring.bills, t).map((d) => ({ ...d, expectedCents: expectedFor(recurring, d.bill) }));
   return c.html(
     <InicioPage
       data={data}
       viewer={v}
-      m={m}
       notice={notice}
       recent={recent}
       due={due}

@@ -143,6 +143,8 @@ details.bill>summary::-webkit-details-marker{display:none}
 .avisos p,.avisos-invite p{margin:0}
 .avisos-invite{border:2px solid var(--brand);margin:20px 20px 0}
 .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.page-title h2{margin:0;font-size:1.6rem}
+.page-title p{margin:4px 0 0}
 .due-match{border:2px solid var(--brand);border-radius:12px;background:var(--brand-tint);padding:4px}
 .due-match label.choice,.due-match label.choice:has(input:checked){border:0;background:transparent}
 .bill-cta{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:14px;min-height:48px;border-radius:12px;background:var(--brand);color:#fff;font-weight:700}

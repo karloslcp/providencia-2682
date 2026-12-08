@@ -5,8 +5,8 @@ import { formatCents } from "../src/domain/money";
 import type { PublicData } from "../src/db/public";
 import { dayShort, monthTitle, periodRange } from "../src/views/format";
 import { apartmentRows, deptoModel, gastosModel, pickPeriod, resumenModel } from "../src/views/model";
-import { returnTo, withOk } from "../src/views/nav";
-import { DeptoPage, DeptosPage, GastosPage, ResumenPage } from "../src/views/pages";
+import { deptoNav, returnTo, withOk } from "../src/views/nav";
+import { DeptoPage, DeptosPage, GastosPage, MiDeptoLockedPage, ResumenPage } from "../src/views/pages";
 import { PayeePage } from "../src/views/directory";
 import { GastoPage } from "../src/views/record";
 import type { DueBill } from "../src/views/recurring";
@@ -119,7 +119,7 @@ describe("depto", () => {
     expect(m.months.find((x) => x.period === "2026-11")).toMatchObject({ state: "partial", remainingCents: 25_000 });
     expect(m.payments.map((p) => p.covers)).toEqual(["Cubrió parte de noviembre 2026", "Cubrió octubre 2026"]);
 
-    const page = await html(<DeptoPage data={fixture()} today={TODAY} host="" m={m} />);
+    const page = await html(<DeptoPage path="/app/deptos/1" back={null} tab="deptos" data={fixture()} today={TODAY} host="" m={m} />);
     expect(page).toContain("Parcial $250");
     expect(page).not.toMatch(/undefined|NaN/);
   });
@@ -212,11 +212,11 @@ describe("recording from the tabs", () => {
 
   it("shows the buttons only to whoever can record", async () => {
     const rows = apartmentRows(fixture(), "2026-11", TODAY);
-    const admin = await html(<DeptosPage data={fixture()} today={TODAY} host="" rows={rows} viewer={ADMIN} priv={PRIV} canRecord />);
+    const admin = await html(<DeptosPage period="2026-11" report={resumenModel(fixture(), "2026-11", TODAY).report} data={fixture()} today={TODAY} host="" rows={rows} viewer={ADMIN} priv={PRIV} canRecord />);
     expect(admin).toContain('href="/app/pagos/nuevo?volver=/app/deptos"');
-    const neighbour = await html(<DeptosPage data={fixture()} today={TODAY} host="" rows={rows} viewer={VIEWER} priv={PRIV} canRecord={false} />);
+    const neighbour = await html(<DeptosPage period="2026-11" report={resumenModel(fixture(), "2026-11", TODAY).report} data={fixture()} today={TODAY} host="" rows={rows} viewer={VIEWER} priv={PRIV} canRecord={false} />);
     expect(neighbour).not.toContain("/app/pagos/nuevo");
-    const publicPage = await html(<DeptosPage data={fixture()} today={TODAY} host="" rows={rows} />);
+    const publicPage = await html(<DeptosPage period="2026-11" report={resumenModel(fixture(), "2026-11", TODAY).report} data={fixture()} today={TODAY} host="" rows={rows} />);
     expect(publicPage).not.toContain("/app/pagos/nuevo");
 
     const g = gastosModel(fixture(), "2026-11", TODAY, null);
@@ -228,7 +228,7 @@ describe("recording from the tabs", () => {
 
   it("an apartment's page opens the form with that apartment chosen", async () => {
     const m = deptoModel(fixture(), 2, TODAY)!;
-    const page = await html(<DeptoPage data={fixture()} today={TODAY} host="" m={m} viewer={ADMIN} priv={PRIV} canRecord ok="Pago registrado." />);
+    const page = await html(<DeptoPage path="/app/deptos/1" back={null} tab="deptos" data={fixture()} today={TODAY} host="" m={m} viewer={ADMIN} priv={PRIV} canRecord ok="Pago registrado." />);
     expect(page).toContain("/app/pagos/nuevo?depto=2&amp;volver=/app/deptos/2");
     expect(page).toContain("Registrar pago de Depto 2");
     expect(page).toContain("Pago registrado.");
@@ -304,13 +304,58 @@ describe("notifications for neighbours", () => {
     expect(resumen).toMatch(/id="avisos-invitacion"[^>]*data-resumen="1"/);
     expect(resumen).toContain("¿Te avisamos de tu cuota?");
 
-    const own = await html(<DeptoPage data={fixture()} today={TODAY} host="" m={deptoModel(fixture(), 1, TODAY)!} viewer={VIEWER} priv={PRIV} />);
+    const own = await html(<DeptoPage path="/app/deptos/1" back={null} tab="deptos" data={fixture()} today={TODAY} host="" m={deptoModel(fixture(), 1, TODAY)!} viewer={VIEWER} priv={PRIV} />);
     expect(own).toContain('id="avisos"');
-    const other = await html(<DeptoPage data={fixture()} today={TODAY} host="" m={deptoModel(fixture(), 2, TODAY)!} viewer={VIEWER} priv={PRIV} />);
+    const other = await html(<DeptoPage path="/app/deptos/1" back={null} tab="deptos" data={fixture()} today={TODAY} host="" m={deptoModel(fixture(), 2, TODAY)!} viewer={VIEWER} priv={PRIV} />);
     expect(other).not.toContain('id="avisos"');
     expect(other).not.toMatch(/data-resumen=/);
 
     const noApartment = await html(<ResumenPage data={fixture()} today={TODAY} host="" m={r} viewer={{ ...VIEWER, apartmentId: null }} priv={PRIV} />);
     expect(noApartment).not.toContain("avisos-invitacion");
+  });
+});
+
+describe("Mi depto and Deptos", () => {
+  const ADMIN: Viewer = { ...VIEWER, email: "admin@example.com", role: "administracion", holdsTerm: true };
+  const tabs = (page: string) => [...page.matchAll(/<nav class="tabs"[\s\S]*?<\/nav>/g)].map((m) => m[0])[0] ?? "";
+
+  it("neighbours and the public get Mi depto; admins get Deptos", async () => {
+    const r = resumenModel(fixture(), "2026-11", TODAY);
+    const publicPage = tabs(await html(<ResumenPage data={fixture()} today={TODAY} host="" m={r} />));
+    expect(publicPage).toContain('href="/mi-depto"');
+    expect(publicPage).not.toContain("deptos");
+    const neighbour = tabs(await html(<ResumenPage data={fixture()} today={TODAY} host="" m={r} viewer={VIEWER} priv={PRIV} />));
+    expect(neighbour).toContain('href="/app/mi-depto"');
+    const admin = tabs(await html(<ResumenPage data={fixture()} today={TODAY} host="" m={r} viewer={ADMIN} priv={PRIV} />));
+    expect(admin).toContain('href="/app/deptos"');
+    expect(admin).not.toContain("mi-depto");
+  });
+
+  it("Resumen's list sends back to Resumen; Mi depto has no back link", async () => {
+    const r = resumenModel(fixture(), "2026-11", TODAY);
+    expect(await html(<ResumenPage data={fixture()} today={TODAY} host="" m={r} viewer={ADMIN} priv={PRIV} />)).toContain("/app/deptos/1?desde=resumen");
+    expect(deptoNav({ loggedIn: true, admin: true, own: false, fromResumen: true })).toEqual({ back: { href: "/app/", label: "Resumen" }, tab: "resumen" });
+    expect(deptoNav({ loggedIn: true, admin: true, own: true, fromResumen: false })).toEqual({
+      back: { href: "/app/deptos", label: "Departamentos" },
+      tab: "deptos",
+    });
+    expect(deptoNav({ loggedIn: true, admin: false, own: true, fromResumen: false }).tab).toBe("midepto");
+    expect(deptoNav({ loggedIn: false, admin: false, own: false, fromResumen: true }).back.href).toBe("/");
+
+    const mine = await html(
+      <DeptoPage data={fixture()} today={TODAY} host="" m={deptoModel(fixture(), 1, TODAY)!} path="/app/mi-depto" back={null} tab="midepto" viewer={VIEWER} priv={PRIV} />,
+    );
+    expect(mine).not.toContain('class="back"');
+    expect(mine).toMatch(/href="\/app\/mi-depto\?anio=\d{4}"|aria-disabled/);
+  });
+
+  it("Deptos carries the month's collection, and the public Mi depto invites to log in", async () => {
+    const rows = apartmentRows(fixture(), "2026-11", TODAY);
+    const page = await html(
+      <DeptosPage period="2026-11" report={resumenModel(fixture(), "2026-11", TODAY).report} data={fixture()} today={TODAY} host="" rows={rows} viewer={ADMIN} priv={PRIV} canRecord />,
+    );
+    expect(page).toContain("Cobranza de noviembre");
+    const locked = await html(<MiDeptoLockedPage data={fixture()} />);
+    expect(locked).toContain('href="/app/mi-depto"');
   });
 });

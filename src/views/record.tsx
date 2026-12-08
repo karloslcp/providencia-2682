@@ -7,8 +7,8 @@ import type { FormOptions, RecentRecord } from "../db/records";
 import type { Viewer } from "../db/session";
 import { Flash } from "./app";
 import { Icon, Layout, StatusPill, statusDetail, type IconName } from "./components";
-import { dayLong, dayShortYear, monthLower } from "./format";
-import type { PaymentPreview, ResumenModel } from "./model";
+import { dayLong, dayShortYear } from "./format";
+import type { PaymentPreview } from "./model";
 import { BillsSection, stateText, type DueBill } from "./recurring";
 import type { ReturnTo } from "./nav";
 import { AvisosBox } from "./avisos";
@@ -68,7 +68,6 @@ const MoreOptions: FC<{ viewer: Viewer }> = ({ viewer }) => {
 export const InicioPage: FC<{
   data: PublicData;
   viewer: Viewer;
-  m: ResumenModel;
   notice: TermEndNotice | null;
   recent: RecentRecord[];
   due: DueBill[];
@@ -76,11 +75,7 @@ export const InicioPage: FC<{
   canRecord: boolean;
   ok?: string;
   error?: string;
-}> = ({ data, viewer, m, notice, recent, due, todayIso, canRecord, ok, error }) => {
-  const owing = m.apartments.filter((a) => a.status.kind === "mes-en-curso" || a.status.kind === "con-adeudos");
-  const r = m.report;
-  const collected = r.cuotasPagadasCents;
-  const pct = collected + r.cuotasMesNoPagadasCents === 0 ? 100 : Math.round((100 * collected) / (collected + r.cuotasMesNoPagadasCents));
+}> = ({ data, viewer, notice, recent, due, todayIso, canRecord, ok, error }) => {
   return (
     <Layout title="Administración" tab="inicio" buildingName={data.buildingName} term={data.term} viewer={viewer}>
       <main>
@@ -114,38 +109,6 @@ export const InicioPage: FC<{
         <BillsSection due={due} todayIso={todayIso} canRecord={canRecord} />
         <AvisosBox intro={avisosCopy(viewer).box} />
 
-        <section class="card stack" aria-labelledby="cobranza">
-          <h2 id="cobranza">Cobranza de {monthLower(m.nav.period)}</h2>
-          <div class="bar" style="height:12px">
-            <span style={`width:${pct}%;height:12px;background:var(--ok)`} />
-          </div>
-          <div class="row">
-            <span>
-              Cobrado <b class="num">{formatCents(collected)}</b>
-            </span>
-            <span>
-              Falta <b class="num">{formatCents(r.cuotasMesNoPagadasCents + r.cuotasAnterioresNoPagadasCents)}</b>
-            </span>
-          </div>
-          {owing.length > 0 && (
-            <ul class="list">
-              {owing.map((a) => (
-                <li>
-                  <a class="apt" href={`/app/deptos/${a.number}`}>
-                    <span class="who">{a.label}</span>
-                    <span class="state">
-                      <StatusPill status={a.status} />
-                      {statusDetail(a.status) && <span class="small muted">{statusDetail(a.status)}</span>}
-                    </span>
-                    <span aria-hidden="true" class="muted">
-                      ›
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
 
         <section class="stack" aria-labelledby="recientes">
           <h2 id="recientes">Últimos registros</h2>
