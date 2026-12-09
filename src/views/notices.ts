@@ -14,8 +14,10 @@ import { dayShort, monthName } from "./format";
  *   two show;
  * - the body starts with the facts (when, what, how much), since that's the
  *   line that's readable collapsed; anything extra goes at the end.
- * A bill's title says what to do and to whom ("Pagar a Martín Hernández",
- * "Pagar a CFE"), the body when, what for and how much: they only go to admins.
+ * A bill's title says what kind of reminder it is and to whom ("Próximo
+ * pago a CFE", "Hoy toca pagar a CFE", "Pago atrasado a CFE"; expanded,
+ * phones give the title two lines), the body when, what for and how much.
+ * They only go to admins, so the payee's name is fine.
  */
 
 const aptUrl = (number: number) => `/app/deptos/${number}`;
@@ -29,13 +31,19 @@ function billWhen(days: number, dueOn: IsoDate): string {
   return `Atrasado ${-days} ${days === -1 ? "día" : "días"}`;
 }
 
+function billTitle(days: number, payee: string): string {
+  if (days > 0) return `Próximo pago a ${payee}`;
+  if (days === 0) return `Hoy toca pagar a ${payee}`;
+  return `Pago atrasado a ${payee}`;
+}
+
 /** The admins' one notification of the day: one bill, or a short list. expected: the amount, when it's known. */
 export function billsNotice(reminders: readonly Reminder[], expected: (billId: number) => Cents | null): Notice | null {
   if (reminders.length === 0) return null;
   if (reminders.length === 1) {
     const r = reminders[0]!;
     return {
-      title: `Pagar a ${r.bill.payeeName}`,
+      title: billTitle(r.days, r.bill.payeeName),
       body: `${billWhen(r.days, r.bill.nextDueOn)}: ${r.bill.publicDescription}${money(expected(r.bill.id))}. Toca para registrarlo.`,
       url: BILLS_URL,
       tag: "por-pagar",

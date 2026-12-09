@@ -48,7 +48,7 @@ describe("what the admin reads: a short title, the facts first", () => {
 
   it("one bill: who in the title; when, what and how much in the body", () => {
     expect(one("2026-12-10")).toEqual({
-      title: "Pagar a CFE",
+      title: "Hoy toca pagar a CFE",
       body: "Vence hoy: Electricidad · $510.00. Toca para registrarlo.",
       url: "/app/gastos#por-pagar",
       tag: "por-pagar",
@@ -56,10 +56,11 @@ describe("what the admin reads: a short title, the facts first", () => {
     expect(one("2026-12-05")!.body).toBe("Vence el 10 dic: Electricidad · $510.00. Toca para registrarlo.");
     // A day ahead, like the weekly pay: "Vence mañana".
     expect(one("2026-12-09", { remindDaysBefore: 1, payeeName: "Martín Hernández", publicDescription: "Pago semanal" })).toMatchObject({
-      title: "Pagar a Martín Hernández",
+      title: "Próximo pago a Martín Hernández",
       body: "Vence mañana: Pago semanal · $510.00. Toca para registrarlo.",
     });
-    expect(one("2026-12-13")!.body).toMatch(/^Atrasado 3 días: Electricidad/);
+    expect(one("2026-12-13")).toMatchObject({ title: "Pago atrasado a CFE", body: expect.stringMatching(/^Atrasado 3 días: Electricidad/) });
+    expect(one("2026-12-05")!.title).toBe("Próximo pago a CFE");
   });
 
   it("several: a count in the title, one line each, overdue first; no amount when it varies", () => {
