@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { noticeFor, remindersFor } from "../src/domain/notify";
+import { remindersFor } from "../src/domain/notify";
 import type { RecurringBill } from "../src/domain/recurring";
 import { parseSubscription } from "../src/db/push";
-import { dayShort } from "../src/views/format";
+import { billsNotice } from "../src/views/notices";
 
 const bill = (over: Partial<RecurringBill>): RecurringBill => ({
   id: 1, title: "CFE · luz", publicDescription: "Electricidad", payeeId: 2, payeeName: "CFE", publicLabel: "CFE", categoryId: 2,
@@ -10,52 +10,62 @@ const bill = (over: Partial<RecurringBill>): RecurringBill => ({
   ...over,
 });
 
-const on = (today: string, b: RecurringBill) => remindersFor([b], today, dayShort).map((r) => r.when);
+const on = (today: string, b: RecurringBill) => remindersFor([b], today).map((r) => r.days);
 
 describe("bill reminders: only on the days that matter", () => {
   it("the day it shows up, the day it's due, and every 3 days late", () => {
     const b = bill({});
-    const days: Record<string, string[]> = {};
+    const days: Record<string, number[]> = {};
     for (let d = 1; d <= 31; d++) {
       const today = `2026-12-${String(d).padStart(2, "0")}`;
       const w = on(today, b);
       if (w.length) days[today] = w;
     }
     expect(days).toEqual({
-      "2026-12-05": ["vence el 10 dic"],
-      "2026-12-10": ["vence hoy"],
-      "2026-12-13": ["venció hace 3 días"],
-      "2026-12-16": ["venció hace 6 días"],
-      "2026-12-19": ["venció hace 9 días"],
-      "2026-12-22": ["venció hace 12 días"],
-      "2026-12-25": ["venció hace 15 días"],
-      "2026-12-28": ["venció hace 18 días"],
-      "2026-12-31": ["venció hace 21 días"],
+      "2026-12-05": [5],
+      "2026-12-10": [0],
+      "2026-12-13": [-3],
+      "2026-12-16": [-6],
+      "2026-12-19": [-9],
+      "2026-12-22": [-12],
+      "2026-12-25": [-15],
+      "2026-12-28": [-18],
+      "2026-12-31": [-21],
     });
   });
 
-  it("says 'mañana' a day before, and once on the day when there's no warning before", () => {
-    expect(on("2026-12-09", bill({ remindDaysBefore: 1 }))).toEqual(["vence mañana"]);
-    expect(on("2026-12-10", bill({ remindDaysBefore: 0 }))).toEqual(["vence hoy"]);
+  it("once on the day when there's no warning before, and never for an inactive bill", () => {
+    expect(on("2026-12-09", bill({ remindDaysBefore: 1 }))).toEqual([1]);
+    expect(on("2026-12-10", bill({ remindDaysBefore: 0 }))).toEqual([0]);
     expect(on("2026-12-09", bill({ remindDaysBefore: 0 }))).toEqual([]);
     expect(on("2026-12-10", bill({ active: false }))).toEqual([]);
   });
+});
 
-  it("one bill names it in the title; several make a short list", () => {
-    const one = remindersFor([bill({})], "2026-12-10", dayShort);
-    expect(noticeFor(one)).toEqual({
-      title: "Por pagar: CFE · luz vence hoy",
-      body: "Toca para registrar el pago.",
+describe("what the admin reads: a short title, the facts first", () => {
+  const amount = (id: number) => (id === 1 ? 51000 : null);
+  const one = (today: string, over: Partial<RecurringBill> = {}) => billsNotice(remindersFor([bill(over)], today), amount);
+
+  it("one bill: when, what (its public description, never the private title) and how much", () => {
+    expect(one("2026-12-10")).toEqual({
+      title: "Por pagar",
+      body: "Vence hoy: Electricidad · $510.00. Toca para registrarlo.",
       url: "/app/gastos#por-pagar",
       tag: "por-pagar",
     });
-    const two = remindersFor(
-      [bill({}), bill({ id: 2, title: "Pago semanal", nextDueOn: "2026-12-07", remindDaysBefore: 1 })],
-      "2026-12-10",
-      dayShort,
+    expect(one("2026-12-05")!.body).toBe("Vence el 10 dic: Electricidad · $510.00. Toca para registrarlo.");
+    expect(one("2026-12-09", { remindDaysBefore: 1 })!.body).toMatch(/^Vence mañana: Electricidad/);
+    expect(one("2026-12-13")!.body).toMatch(/^Atrasado 3 días: Electricidad/);
+    expect(one("2026-12-10")!.body).not.toContain("CFE · luz");
+  });
+
+  it("several: a count in the title, one line each, overdue first; no amount when it varies", () => {
+    const n = billsNotice(
+      remindersFor([bill({}), bill({ id: 2, publicDescription: "Pago semanal", nextDueOn: "2026-12-07", remindDaysBefore: 1 })], "2026-12-10"),
+      amount,
     );
-    expect(noticeFor(two)).toMatchObject({ title: "Por pagar: 2 pagos", body: "Pago semanal venció hace 3 días\nCFE · luz vence hoy" });
-    expect(noticeFor([])).toBeNull();
+    expect(n).toMatchObject({ title: "Por pagar (2)", body: "Atrasado 3 días: Pago semanal\nVence hoy: Electricidad · $510.00" });
+    expect(billsNotice([], amount)).toBeNull();
   });
 });
 

@@ -70,7 +70,7 @@ self.addEventListener("push", function (event) {
   try { data = event.data ? event.data.json() : {}; } catch (e) {}
   event.waitUntil(self.registration.showNotification(data.title || "Provi 2682", {
     body: data.body || "",
-    icon: "/icon-192.png",
+    // Only the small badge: a large icon would sit on the right and take room from the text.
     badge: "/icon-badge.png",
     lang: "es-MX",
     tag: data.tag || "aviso",

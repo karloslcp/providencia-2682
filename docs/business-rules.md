@@ -62,9 +62,11 @@ On any day, from the charges up to that month and the payments up to that day:
 
 For neighbours who turned on notifications, about their own apartment only (`src/domain/notify.ts`, `src/views/notices.ts`):
 
-- **Reminders** at 9:00 on the 15th, 20th, 25th and the last day of the month, while the apartment still owes. In 31-day months the 30th is skipped, so there are never two in a row. An apartment whose credit covers the month counts as paid. The text gives the amount: "Depto 2: falta tu cuota de diciembre · $1,200 · vence el 31 dic", or with older debt "Depto 2 debe $3,600 (3 meses)".
-- **When a payment is recorded**, right away: "Se registró tu pago de $1,200 (5 dic)", with where the apartment stands now (al corriente, with credit, or what's still owed).
-- **When a fee payment is voided**: "Se anuló un pago de $1,200 (5 dic)", with where it stands now, so a confirmation that no longer counts isn't left standing.
+- **Reminders** at 9:00 on the 15th, 20th, 25th and the last day of the month, while the apartment still owes. In 31-day months the 30th is skipped, so there are never two in a row. An apartment whose credit covers the month counts as paid. Title "Tu cuota", body "Vence el 31 dic: faltan $1,200 de diciembre. Depto 2." With older debt: "Cuota atrasada", "Depto 2 debe $3,600 (3 meses), desde octubre."
+- **When a payment is recorded**, right away: "Pago registrado", "$1,200 del 5 dic. Depto 2 queda al corriente." (or with credit, or what's still owed).
+- **When a fee payment is voided**: "Pago anulado", with the amount and where it stands now, so a confirmation that no longer counts isn't left standing.
+
+**How they read.** Phones show a web notification in two lines, and Chrome adds the site's address next to the title, which a site can't remove. Collapsed, only the first word or two of the title and the first line of the body are readable. So the title is short and says what kind of notice it is ("Por pagar", "Tu cuota", "Pago registrado"), and the body starts with the facts: when, what, how much. There's no large picture, only the small building icon, so the text gets the full width. The texts are all in `src/views/notices.ts`.
 
 When each kind goes out, side by side with the admin's bill reminders ([recurring bills](#recurring-bills)):
 
@@ -121,7 +123,7 @@ Bills that repeat (weekly pay, water every two months, electricity) have a next 
 - **Paying it** records an expense linked to that occurrence and moves the bill to its next date, in one transaction. The form carries the due date it was shown for, so a double tap or an old page can't pay the next one by mistake.
 - **From "Registrar gasto":** when the payee and category chosen are those of a bill in "Por pagar", the form says so ("Es el pago pendiente …", ticked) and fills in the expected amount and the bill's description. Saved that way, it's recorded as that bill's payment, the same as from its card. If the bill was paid meanwhile or no longer matches, it's saved as an ordinary expense. With two bills for the same payee and category, the one due first is offered.
 - **"Omitir este pago"** records a public reason instead, and also moves the bill on.
-- **Notifications:** whoever can record and turned on "Avisos" gets one at 9:00 (Guadalajara time) on the days that matter for each bill, not every day it's pending: the day it first appears in "Por pagar", the day it's due, and every 3 days while it's overdue (3, 6, 9… days late). One bill: "Por pagar: CFE · luz vence hoy". Several on the same day: "Por pagar: 2 pagos", listing each. A bill paid or skipped stops on its own, since its due date moves on. See [notifications](architecture.md#notifications).
+- **Notifications:** whoever can record and turned on "Avisos" gets one at 9:00 (Guadalajara time) on the days that matter for each bill, not every day it's pending: the day it first appears in "Por pagar", the day it's due, and every 3 days while it's overdue (3, 6, 9… days late). One bill: "Por pagar", "Vence hoy: Electricidad · $510. Toca para registrarlo." Several on the same day: "Por pagar (2)", one line each, overdue first. Bills are named by their public description, never the private title, since notifications show on the lock screen. A bill paid or skipped stops on its own, since its due date moves on. See [notifications](architecture.md#notifications).
 - **Voiding** the latest payment of a bill puts that occurrence back on the list.
 - **"Repetir este gasto"**, on an expense, opens the form for a new recurring bill prefilled from it: payee, category, description and a fixed amount, with the first due date a month after it was paid (moved forward past today). It doesn't change the original expense.
 

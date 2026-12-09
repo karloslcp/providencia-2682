@@ -24,20 +24,20 @@ describe("fee reminder days", () => {
 const APT = { number: 2, label: "Depto 2" };
 
 describe("what the neighbours read", () => {
-  it("reminds only an apartment that still owes, with the amount", () => {
+  it("reminds only an apartment that still owes: a short title, the facts first", () => {
     expect(feeReminder(APT, { kind: "mes-en-curso", owedCents: 120000, partial: false }, "2026-12-15")).toEqual({
-      title: "Depto 2: falta tu cuota de diciembre",
-      body: "$1,200.00 · vence el 31 dic.",
+      title: "Tu cuota",
+      body: "Vence el 31 dic: faltan $1,200.00 de diciembre. Depto 2.",
       url: "/app/deptos/2",
       tag: "cuota",
     });
     expect(feeReminder(APT, { kind: "mes-en-curso", owedCents: 60000, partial: true }, "2026-12-31")).toMatchObject({
-      title: "Depto 2: falta parte de tu cuota de diciembre",
-      body: "Faltan $600.00 · vence hoy.",
+      title: "Tu cuota",
+      body: "Vence hoy: faltan $600.00 de diciembre. Depto 2.",
     });
     expect(feeReminder(APT, { kind: "con-adeudos", owedCents: 360000, months: 3, oldestPeriod: "2026-10" }, "2026-12-20")).toMatchObject({
-      title: "Depto 2 debe $3,600.00 (3 meses)",
-      body: "Desde octubre. Toca para ver el detalle.",
+      title: "Cuota atrasada",
+      body: "Depto 2 debe $3,600.00 (3 meses), desde octubre.",
     });
     expect(feeReminder(APT, { kind: "al-corriente" }, "2026-12-15")).toBeNull();
     expect(feeReminder(APT, { kind: "saldo-a-favor", creditCents: 5000 }, "2026-12-15")).toBeNull();
@@ -45,20 +45,30 @@ describe("what the neighbours read", () => {
 
   it("confirms a payment with where the apartment stands, and tells them if it's voided", () => {
     expect(paymentRecorded(APT, 120000, "2026-12-05", { kind: "al-corriente" }, "2026-12-05")).toMatchObject({
-      title: "Se registró tu pago de $1,200.00 (5 dic)",
-      body: "Depto 2 queda al corriente.",
+      title: "Pago registrado",
+      body: "$1,200.00 del 5 dic. Depto 2 queda al corriente.",
       url: "/app/deptos/2",
     });
     expect(paymentRecorded(APT, 60000, "2026-12-05", { kind: "mes-en-curso", owedCents: 60000, partial: true }, "2026-12-05").body).toBe(
-      "Depto 2: faltan $600.00 de la cuota de diciembre.",
+      "$600.00 del 5 dic. Depto 2: faltan $600.00 de la cuota de diciembre.",
     );
     expect(paymentRecorded(APT, 150000, "2026-12-05", { kind: "saldo-a-favor", creditCents: 30000 }, "2026-12-05").body).toBe(
-      "Depto 2 queda al corriente, con $300.00 a favor.",
+      "$1,500.00 del 5 dic. Depto 2 queda al corriente, con $300.00 a favor.",
     );
     expect(paymentVoided(APT, 120000, "2026-12-05", { kind: "con-adeudos", owedCents: 240000, months: 2, oldestPeriod: "2026-11" }, "2026-12-08")).toMatchObject({
-      title: "Se anuló un pago de $1,200.00 (5 dic)",
-      body: "Depto 2 debe $2,400.00 (2 meses). Si tienes dudas, pregunta a la administración.",
+      title: "Pago anulado",
+      body: "$1,200.00 del 5 dic. Depto 2 debe $2,400.00 (2 meses). Dudas: con la administración.",
     });
+  });
+
+  it("titles stay short enough to read next to the site's address", () => {
+    const titles = [
+      feeReminder(APT, { kind: "mes-en-curso", owedCents: 1, partial: false }, "2026-12-15")!.title,
+      feeReminder(APT, { kind: "con-adeudos", owedCents: 1, months: 2, oldestPeriod: "2026-10" }, "2026-12-15")!.title,
+      paymentRecorded(APT, 1, "2026-12-05", { kind: "al-corriente" }, "2026-12-05").title,
+      paymentVoided(APT, 1, "2026-12-05", { kind: "al-corriente" }, "2026-12-05").title,
+    ];
+    for (const t of titles) expect(t.length).toBeLessThanOrEqual(16);
   });
 
   it("the invitation speaks to each: the admin, a neighbour, or both", () => {
