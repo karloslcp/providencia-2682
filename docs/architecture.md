@@ -8,7 +8,7 @@ See also: [data model](data-model.md) · [business rules](business-rules.md) · 
 
 ```mermaid
 flowchart LR
-  phone["Phone or computer"]
+  phone["Phone or computer<br/>browser or installed app"]
 
   subgraph cf["Cloudflare"]
     access["Access<br/>one-time PIN by email<br/>only in front of /app/*"]
@@ -19,26 +19,38 @@ flowchart LR
     backups[("R2<br/>providencia-backups")]
   end
 
-  phone -- "/ , /deptos/N, /gastos, /mi-depto, /directorio, /cartel<br/>public, no login" --> worker
+  phone -- "public pages<br/>no login" --> worker
   phone -- "/app/*" --> access
   access -- "signed JWT" --> worker
   worker --> d1
   worker -- "receipts in and out<br/>(logged-in only)" --> receipts
   cron --> worker
-  worker -- "nightly .sql dump" --> backups
-  worker -- "9:00 reminders<br/>(encrypted)" --> push["Push services<br/>Google, Apple, Mozilla"]
-  push -- "notification" --> phone
+  worker -- "nightly dump" --> backups
+  worker --> push["Push services<br/>Google, Apple, Mozilla"]
+  push -- "notifications<br/>(encrypted)" --> phone
 ```
 
 - **One Worker** (`src/index.tsx`) serves every page, the small client script and the stylesheet. There's no separate front end or API: forms post to the Worker, which redirects back (post/redirect/get) with a `?ok=` or `?error=` message.
 - **D1** holds all the data. Money is in integer centavos; dates are ISO strings.
 - **R2** holds receipts (photos and PDFs) in a private bucket; the Worker streams them only to logged-in users. A second private bucket holds the nightly backups.
 - **Cloudflare Access** puts a one-time PIN login in front of `/app/*`. The public pages never go through it.
-- **The cron** runs twice a day. At 00:05 it creates the month's fee charges (idempotently, so a missed day catches up) and writes the backup. At 9:00 it sends the bill reminders (below).
+- **The cron** runs twice a day. At 00:05 it creates the month's fee charges (idempotently, so a missed day catches up) and writes the backup. At 9:00 it sends the day's reminders: bills to the admins, fees to the neighbours ([notifications](#notifications)).
+- **Push services** (Google's, Apple's, Mozilla's, depending on the phone) carry the notifications: the reminders at 9:00 and the payment notices as payments are recorded or voided. The Worker encrypts each one for its phone, so the push service can't read it.
+- **The public pages** are Resumen (`/`), each apartment (`/deptos/N`), Gastos, Mi depto (an invitation to log in), Directorio (likewise), Instalar and the poster; the full list is under [pages](#pages).
 
 ## Pages
 
 The tabs are Resumen, Gastos and, in the middle, **Deptos** for admins or **Mi depto** for everyone else, logged out included. The list of apartments is on Resumen for everyone, and on Deptos for admins, with the month's collection.
+
+```mermaid
+flowchart LR
+  who{"Who's looking?"}
+  who -- "logged out" --> pub["Resumen · Mi depto · Gastos<br/>Mi depto invites to log in"]
+  who -- "neighbour" --> vec["Resumen · Mi depto · Gastos<br/>Mi depto is their apartment"]
+  who -- "admin, substitute<br/>or superadmin" --> adm["Resumen · Deptos · Gastos<br/>+ Administrar in the top bar"]
+  pub & vec & adm --> list["Resumen's list → any apartment<br/>back link: Resumen"]
+  adm --> dlist["Deptos' list → any apartment<br/>back link: Departamentos"]
+```
 
 | Public | Logged in (`/app/…`) | What |
 | --- | --- | --- |
@@ -103,6 +115,31 @@ Notifications ("avisos") use Web Push (`src/push/webpush.ts`, `src/db/push.ts`, 
 - **Each apartment's neighbours** (users linked to that apartment): their fee, and their payments as they're recorded or voided. Only that apartment's phones get them. Tapping one opens the apartment's page.
 
 Someone who is both (an admin who lives in the building) gets both. The rules for when are in [business-rules.md](business-rules.md#recurring-bills) and [business-rules.md](business-rules.md#fee-notifications).
+
+```mermaid
+sequenceDiagram
+  participant P as Phone (browser or installed app)
+  participant W as Worker
+  participant D as D1
+  participant S as Push service
+
+  Note over P,W: Turning them on (once per phone)
+  P->>W: GET /app/avisos/clave
+  W-->>P: VAPID public key
+  P->>P: tap "Sí, avisarme" → the phone asks permission
+  P->>S: subscribe with the public key
+  S-->>P: endpoint + the phone's keys
+  P->>W: POST /app/avisos (endpoint, keys)
+  W->>D: push_subscriptions (by email)
+
+  Note over W,S: Sending (9:00 cron, or right after a payment)
+  W->>D: who gets what today (role, apartment)
+  W->>W: sign (VAPID) and encrypt for each phone
+  W->>S: POST to the phone's endpoint
+  S-->>P: notification
+  S-->>W: 201, or 404/410 if the phone is gone
+  W->>D: gone → delete the subscription
+```
 
 - **Turning them on:** "Avisos en este celular" (`src/views/avisos.tsx`) turns them on or off for that phone and sends a test. It's on the admin home and on your own apartment's page. Everyone with an account is also asked once ("¿Te avisamos de tu cuota?" or "¿Te avisamos de los pagos?"): at the top of every page in the installed app, and at the top of Resumen in the browser. On an iPhone without the app installed, it offers the steps to install it instead. "Ahora no" is remembered on that phone for 30 days. The browser's own permission question can only appear after a tap, which is why it's a button and not automatic. Texts by audience: `src/views/avisos-copy.ts`.
 - **Where they work:** Chrome on Android (browser or installed app) and the installed app on iPhone (iOS 16.4 or newer). Safari on iPhone can't receive them unless the app is installed.

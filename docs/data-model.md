@@ -20,12 +20,17 @@ erDiagram
   recurring_expenses ||--o{ expenses : "occurrence paid"
   recurring_expenses ||--o{ recurring_skips : "occurrence skipped"
   payees ||--o{ recurring_expenses : "has"
+  expense_categories ||--o{ recurring_expenses : "has"
   expenses ||--o{ attachments : "receipts"
 
   users ||--o{ admin_terms : "administers"
   admin_terms ||--o| handovers : "ends with"
   handovers ||--o| admin_terms : "starts"
   users ||--o{ substitutes : "covers for the admin"
+
+  users ||--o{ push_subscriptions : "phones (by email)"
+  recurring_expenses ||--o{ push_sent : "reminded on"
+  apartments ||--o{ fee_reminders_sent : "reminded on"
 
   apartments {
     int id PK
@@ -38,6 +43,7 @@ erDiagram
     text name
     int apartment_id FK
     text base_role "vecino or superadmin"
+    int active "0: deactivated"
   }
   charges {
     int id PK
@@ -76,17 +82,23 @@ erDiagram
     text name "private"
     text public_label "public"
     text phone "private"
+    int whatsapp "0 or 1"
+    text email "private"
     text services "private"
     int featured "Frecuentes"
   }
   recurring_expenses {
     int id PK
     text title "private"
+    int category_id FK
+    int payee_id FK
     int amount_cents "null: varies"
     int every
     text unit "week or month"
     text starts_on "anchor"
     text next_due_on
+    int remind_days_before
+    int active
   }
   admin_terms {
     int id PK
@@ -111,6 +123,24 @@ erDiagram
     text ends_on
     text granted_at
     text revoked_at
+  }
+  push_subscriptions {
+    int id PK
+    text email "whose phone"
+    text endpoint UK "push service address"
+    text p256dh "phone's key"
+    text auth "phone's secret"
+    text last_sent_at
+    text last_error
+  }
+  push_sent {
+    text sent_on PK
+    int recurring_id PK
+    text due_on PK
+  }
+  fee_reminders_sent {
+    text sent_on PK
+    int apartment_id PK
   }
 ```
 
