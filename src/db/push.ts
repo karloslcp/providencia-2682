@@ -1,10 +1,10 @@
 import type { IsoDate } from "../domain/dates";
 import { apartmentStatus, type ApartmentStatus } from "../domain/ledger";
-import { isFeeReminderDay, noticeFor, remindersFor, type Notice } from "../domain/notify";
+import { isFeeReminderDay, remindersFor, type Notice } from "../domain/notify";
+import type { Cents } from "../domain/money";
 import { canRecord } from "../domain/roles";
 import { sendPush, type PushSubscriptionKeys, type Vapid } from "../push/webpush";
-import { dayShort } from "../views/format";
-import { feeReminder } from "../views/notices";
+import { billsNotice, feeReminder, testNotice } from "../views/notices";
 import { loadPublicData, type PublicData } from "./public";
 import { loadRecurring } from "./recurring";
 import { loadViewer } from "./session";
@@ -99,15 +99,21 @@ async function recipients(db: D1Database, today: IsoDate, timeZone: string): Pro
  * notice per phone. Each reminder goes out once a day even if the job runs
  * twice: push_sent remembers it.
  */
-export async function sendBillReminders(db: D1Database, vapid: Vapid, today: IsoDate, timeZone: string) {
-  const { bills } = await loadRecurring(db);
-  const due = remindersFor(bills, today, dayShort);
+export async function sendBillReminders(
+  db: D1Database,
+  vapid: Vapid,
+  today: IsoDate,
+  timeZone: string,
+  expected: (state: Awaited<ReturnType<typeof loadRecurring>>, billId: number) => Cents | null,
+) {
+  const recurring = await loadRecurring(db);
+  const due = remindersFor(recurring.bills, today);
   if (due.length === 0) return { reminders: 0, sent: 0, failed: 0 };
   const claimed = await db.batch(
     due.map((r) => db.prepare("INSERT OR IGNORE INTO push_sent (sent_on, recurring_id, due_on) VALUES (?, ?, ?)").bind(today, r.bill.id, r.bill.nextDueOn)),
   );
   const fresh = due.filter((_, i) => (claimed[i]?.meta.changes ?? 0) > 0);
-  const notice = noticeFor(fresh);
+  const notice = billsNotice(fresh, (id) => expected(recurring, id));
   if (!notice) return { reminders: 0, sent: 0, failed: 0 };
   const result = await deliver(db, await recipients(db, today, timeZone), notice, vapid);
   return { reminders: fresh.length, ...result };
@@ -115,7 +121,7 @@ export async function sendBillReminders(db: D1Database, vapid: Vapid, today: Iso
 
 /** "Enviar aviso de prueba": to this person's phones only. */
 export async function sendTest(db: D1Database, vapid: Vapid, email: string, url: string) {
-  const notice: Notice = { title: "Así se verán los avisos", body: "Te avisaremos aquí cuando haya algo que necesites saber.", url, tag: "prueba" };
+  const notice = testNotice(url);
   const { results } = await db
     .prepare("SELECT id, email, endpoint, p256dh, auth FROM push_subscriptions WHERE email = ? COLLATE NOCASE")
     .bind(email)

@@ -17,6 +17,9 @@ export interface DueBill {
   expectedCents: number | null;
 }
 
+/** "Aviso 1 día antes", "Aviso 5 días antes", "Aviso el mismo día". */
+export const reminderLabel = (days: number) => (days === 0 ? "Aviso el mismo día" : `Aviso ${days} ${days === 1 ? "día" : "días"} antes`);
+
 export const stateText = (s: DueBill["state"]) =>
   s.kind === "overdue"
     ? `Vencido hace ${s.daysLate} ${s.daysLate === 1 ? "día" : "días"}`
@@ -137,7 +140,8 @@ export const RecurrentesPage: FC<{
       <h2 style="font-size:1.6rem">Pagos recurrentes</h2>
       <Flash ok={ok} />
       <p class="muted" style="margin:0">
-        Los pagos que se repiten aparecen en “Por pagar” unos días antes de su fecha, para registrarlos con un toque.
+        Los pagos que se repiten aparecen en “Por pagar” unos días antes de su fecha (el “aviso” de cada uno), para registrarlos con un
+        toque. Quien tenga los avisos activados en su celular recibe uno ese día, otro el día que vence y, si se pasa, cada 3 días.
       </p>
       {canEdit && (
         <a class="btn" href="/app/recurrentes/nuevo">
@@ -160,8 +164,13 @@ export const RecurrentesPage: FC<{
             <div class="meta">
               <span>{frequencyLabel(bill.every, bill.unit)}</span>
               <span>{amountText(bill, expectedCents)}</span>
-              {bill.active && <span>Próximo: {dayShort(bill.nextDueOn)}</span>}
             </div>
+            {bill.active && (
+              <div class="meta">
+                <span>Próximo: {dayShort(bill.nextDueOn)}</span>
+                <span>{reminderLabel(bill.remindDaysBefore)}</span>
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -266,8 +275,9 @@ export const RecurrenteFormPage: FC<{
               <input name="proximo" type="date" required value={values.proximo ?? ""} />
             </label>
             <label class="field">
-              Avisar días antes
+              Aviso: días antes
               <input name="aviso" type="number" min={0} max={30} required value={values.aviso ?? "3"} />
+              <span class="small muted">Cuándo aparece en “Por pagar” y llega el primer aviso al celular. 0: el mismo día.</span>
             </label>
           </div>
           {id && (

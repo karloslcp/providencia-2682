@@ -11,21 +11,18 @@ import type { RecurringBill } from "./recurring";
 export const OVERDUE_EVERY = 3;
 
 export interface Reminder {
-  bill: Pick<RecurringBill, "id" | "title" | "nextDueOn">;
-  /** "vence hoy", "vence mañana", "vence el 10 dic", "venció hace 3 días". */
-  when: string;
+  bill: Pick<RecurringBill, "id" | "payeeName" | "publicDescription" | "nextDueOn">;
+  /** Days until it's due: positive ahead of time, 0 today, negative when late. */
+  days: number;
 }
 
-export function remindersFor(bills: readonly RecurringBill[], today: IsoDate, day: (d: IsoDate) => string): Reminder[] {
+export function remindersFor(bills: readonly RecurringBill[], today: IsoDate): Reminder[] {
   const out: Reminder[] = [];
   for (const bill of bills) {
     if (!bill.active) continue;
-    const left = daysBetween(today, bill.nextDueOn);
-    let when: string | null = null;
-    if (left === 0) when = "vence hoy";
-    else if (left > 0 && left === bill.remindDaysBefore) when = left === 1 ? "vence mañana" : `vence el ${day(bill.nextDueOn)}`;
-    else if (left < 0 && -left % OVERDUE_EVERY === 0) when = `venció hace ${-left} días`;
-    if (when) out.push({ bill, when });
+    const days = daysBetween(today, bill.nextDueOn);
+    const due = days === 0 || (days > 0 && days === bill.remindDaysBefore) || (days < 0 && -days % OVERDUE_EVERY === 0);
+    if (due) out.push({ bill, days });
   }
   // Overdue first, then the soonest.
   return out.sort((a, b) => a.bill.nextDueOn.localeCompare(b.bill.nextDueOn));
@@ -41,21 +38,6 @@ export interface Notice {
 }
 
 export const BILLS_URL = "/app/gastos#por-pagar";
-
-/** One notification for the day: the bill itself when there's one, a short list when there are several. */
-export function noticeFor(reminders: readonly Reminder[]): Notice | null {
-  if (reminders.length === 0) return null;
-  if (reminders.length === 1) {
-    const r = reminders[0]!;
-    return { title: `Por pagar: ${r.bill.title} ${r.when}`, body: "Toca para registrar el pago.", url: BILLS_URL, tag: "por-pagar" };
-  }
-  return {
-    title: `Por pagar: ${reminders.length} pagos`,
-    body: reminders.map((r) => `${r.bill.title} ${r.when}`).join("\n"),
-    url: BILLS_URL,
-    tag: "por-pagar",
-  };
-}
 
 /**
  * Fee reminders for neighbours: the 15th, 20th, 25th and the last day of the

@@ -1238,7 +1238,10 @@ export default {
       const vapid = vapidOf(env);
       if (!vapid) return;
       ctx.waitUntil(
-        sendBillReminders(env.DB, vapid, today(env), env.TIMEZONE).then(
+        sendBillReminders(env.DB, vapid, today(env), env.TIMEZONE, (state, id) => {
+          const bill = state.bills.find((b) => b.id === id);
+          return bill ? expectedFor(state, bill) : null;
+        }).then(
           (r) => r.reminders && console.log(`Avisos: ${r.reminders} pagos, ${r.sent} enviados, ${r.failed} fallidos`),
           (e) => console.error(`Avisos fallidos: ${(e as Error).message}`),
         ),
