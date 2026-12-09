@@ -15,7 +15,7 @@ import { dayShort, monthName } from "./format";
  * - the body starts with the facts (when, what, how much), since that's the
  *   line that's readable collapsed; anything extra goes at the end.
  * A bill's title says what kind of reminder it is and to whom ("Próximo
- * pago a CFE", "Hoy toca pagar a CFE", "Pago atrasado a CFE"; expanded,
+ * pago a CFE", "Hoy vence pago a CFE", "Pago atrasado a CFE"; expanded,
  * phones give the title two lines), the body when, what for and how much.
  * They only go to admins, so the payee's name is fine.
  */
@@ -33,7 +33,7 @@ function billWhen(days: number, dueOn: IsoDate): string {
 
 function billTitle(days: number, payee: string): string {
   if (days > 0) return `Próximo pago a ${payee}`;
-  if (days === 0) return `Hoy toca pagar a ${payee}`;
+  if (days === 0) return `Hoy vence pago a ${payee}`;
   return `Pago atrasado a ${payee}`;
 }
 

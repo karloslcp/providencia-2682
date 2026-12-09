@@ -48,7 +48,7 @@ describe("what the admin reads: a short title, the facts first", () => {
 
   it("one bill: who in the title; when, what and how much in the body", () => {
     expect(one("2026-12-10")).toEqual({
-      title: "Hoy toca pagar a CFE",
+      title: "Hoy vence pago a CFE",
       body: "Vence hoy: Electricidad · $510.00. Toca para registrarlo.",
       url: "/app/gastos#por-pagar",
       tag: "por-pagar",
