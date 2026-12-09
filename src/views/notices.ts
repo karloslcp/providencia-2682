@@ -14,9 +14,8 @@ import { dayShort, monthName } from "./format";
  *   two show;
  * - the body starts with the facts (when, what, how much), since that's the
  *   line that's readable collapsed; anything extra goes at the end.
- * Bills use their public description ("Pago semanal", "Electricidad"), not
- * the private title, which can include a person's name: notifications show
- * on the lock screen.
+ * A bill's title is who gets paid ("Martín Hernández", "CFE"), the body
+ * what for ("Pago semanal", "Electricidad"): they only go to admins.
  */
 
 const aptUrl = (number: number) => `/app/deptos/${number}`;
@@ -36,7 +35,7 @@ export function billsNotice(reminders: readonly Reminder[], expected: (billId: n
   if (reminders.length === 1) {
     const r = reminders[0]!;
     return {
-      title: "Por pagar",
+      title: r.bill.payeeName,
       body: `${billWhen(r.days, r.bill.nextDueOn)}: ${r.bill.publicDescription}${money(expected(r.bill.id))}. Toca para registrarlo.`,
       url: BILLS_URL,
       tag: "por-pagar",
@@ -44,7 +43,9 @@ export function billsNotice(reminders: readonly Reminder[], expected: (billId: n
   }
   return {
     title: `Por pagar (${reminders.length})`,
-    body: reminders.map((r) => `${billWhen(r.days, r.bill.nextDueOn)}: ${r.bill.publicDescription}${money(expected(r.bill.id))}`).join("\n"),
+    body: reminders
+      .map((r) => `${billWhen(r.days, r.bill.nextDueOn)}: ${r.bill.payeeName} · ${r.bill.publicDescription}${money(expected(r.bill.id))}`)
+      .join("\n"),
     url: BILLS_URL,
     tag: "por-pagar",
   };

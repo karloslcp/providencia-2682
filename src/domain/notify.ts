@@ -11,7 +11,7 @@ import type { RecurringBill } from "./recurring";
 export const OVERDUE_EVERY = 3;
 
 export interface Reminder {
-  bill: Pick<RecurringBill, "id" | "title" | "publicDescription" | "nextDueOn">;
+  bill: Pick<RecurringBill, "id" | "payeeName" | "publicDescription" | "nextDueOn">;
   /** Days until it's due: positive ahead of time, 0 today, negative when late. */
   days: number;
 }

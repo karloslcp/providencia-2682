@@ -46,25 +46,31 @@ describe("what the admin reads: a short title, the facts first", () => {
   const amount = (id: number) => (id === 1 ? 51000 : null);
   const one = (today: string, over: Partial<RecurringBill> = {}) => billsNotice(remindersFor([bill(over)], today), amount);
 
-  it("one bill: when, what (its public description, never the private title) and how much", () => {
+  it("one bill: who in the title; when, what and how much in the body", () => {
     expect(one("2026-12-10")).toEqual({
-      title: "Por pagar",
+      title: "CFE",
       body: "Vence hoy: Electricidad · $510.00. Toca para registrarlo.",
       url: "/app/gastos#por-pagar",
       tag: "por-pagar",
     });
     expect(one("2026-12-05")!.body).toBe("Vence el 10 dic: Electricidad · $510.00. Toca para registrarlo.");
-    expect(one("2026-12-09", { remindDaysBefore: 1 })!.body).toMatch(/^Vence mañana: Electricidad/);
+    // A day ahead, like the weekly pay: "Vence mañana".
+    expect(one("2026-12-09", { remindDaysBefore: 1, payeeName: "Martín Hernández", publicDescription: "Pago semanal" })).toMatchObject({
+      title: "Martín Hernández",
+      body: "Vence mañana: Pago semanal · $510.00. Toca para registrarlo.",
+    });
     expect(one("2026-12-13")!.body).toMatch(/^Atrasado 3 días: Electricidad/);
-    expect(one("2026-12-10")!.body).not.toContain("CFE · luz");
   });
 
   it("several: a count in the title, one line each, overdue first; no amount when it varies", () => {
     const n = billsNotice(
-      remindersFor([bill({}), bill({ id: 2, publicDescription: "Pago semanal", nextDueOn: "2026-12-07", remindDaysBefore: 1 })], "2026-12-10"),
+      remindersFor(
+        [bill({}), bill({ id: 2, payeeName: "Martín Hernández", publicDescription: "Pago semanal", nextDueOn: "2026-12-07", remindDaysBefore: 1 })],
+        "2026-12-10",
+      ),
       amount,
     );
-    expect(n).toMatchObject({ title: "Por pagar (2)", body: "Atrasado 3 días: Pago semanal\nVence hoy: Electricidad · $510.00" });
+    expect(n).toMatchObject({ title: "Por pagar (2)", body: "Atrasado 3 días: Martín Hernández · Pago semanal\nVence hoy: CFE · Electricidad · $510.00" });
     expect(billsNotice([], amount)).toBeNull();
   });
 });
