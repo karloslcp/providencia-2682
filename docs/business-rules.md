@@ -66,6 +66,26 @@ For neighbours who turned on notifications, about their own apartment only (`src
 - **When a payment is recorded**, right away: "Se registró tu pago de $1,200 (5 dic)", with where the apartment stands now (al corriente, with credit, or what's still owed).
 - **When a fee payment is voided**: "Se anuló un pago de $1,200 (5 dic)", with where it stands now, so a confirmation that no longer counts isn't left standing.
 
+When each kind goes out, side by side with the admin's bill reminders ([recurring bills](#recurring-bills)):
+
+```mermaid
+flowchart LR
+  subgraph bills["A bill due on the 10th, shown 5 days before (admins)"]
+    direction LR
+    b1["5th<br/>vence el 10"] --> b2["10th<br/>vence hoy"] --> b3["13th, 16th, 19th…<br/>every 3 days late"]
+  end
+  subgraph fees["An apartment that still owes the month (its neighbours)"]
+    direction LR
+    f1["15th"] --> f2["20th"] --> f3["25th"] --> f4["last day<br/>30th skipped in 31-day months"]
+  end
+  subgraph payments["A fee payment (its neighbours)"]
+    direction LR
+    p1["recorded or voided"] --> p2["right away"]
+  end
+```
+
+All at 9:00 except the payment notices. A bill stops once it's paid or skipped; an apartment, once it's paid up.
+
 ## The monthly report
 
 `src/domain/report.ts`
