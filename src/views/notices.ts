@@ -14,8 +14,8 @@ import { dayShort, monthName } from "./format";
  *   two show;
  * - the body starts with the facts (when, what, how much), since that's the
  *   line that's readable collapsed; anything extra goes at the end.
- * A bill's title is who gets paid ("Martín Hernández", "CFE"), the body
- * what for ("Pago semanal", "Electricidad"): they only go to admins.
+ * A bill's title says what to do and to whom ("Pagar a Martín Hernández",
+ * "Pagar a CFE"), the body when, what for and how much: they only go to admins.
  */
 
 const aptUrl = (number: number) => `/app/deptos/${number}`;
@@ -35,14 +35,14 @@ export function billsNotice(reminders: readonly Reminder[], expected: (billId: n
   if (reminders.length === 1) {
     const r = reminders[0]!;
     return {
-      title: r.bill.payeeName,
+      title: `Pagar a ${r.bill.payeeName}`,
       body: `${billWhen(r.days, r.bill.nextDueOn)}: ${r.bill.publicDescription}${money(expected(r.bill.id))}. Toca para registrarlo.`,
       url: BILLS_URL,
       tag: "por-pagar",
     };
   }
   return {
-    title: `Por pagar (${reminders.length})`,
+    title: `${reminders.length} pagos por hacer`,
     body: reminders
       .map((r) => `${billWhen(r.days, r.bill.nextDueOn)}: ${r.bill.payeeName} · ${r.bill.publicDescription}${money(expected(r.bill.id))}`)
       .join("\n"),
