@@ -40,6 +40,8 @@ flowchart LR
 
 ## Pages
 
+Long lists show 5 items: an apartment's payments, a payee's jobs, and "Últimos registros" on the admin home. "Ver 5 más" adds the next 5 to the same list, as many times as there are more; once more than 5 show, "Ver menos" goes back to the first 5 (`Paging` in `src/views/components.tsx`). Both are links to the same page with `?ver=N`, so without JavaScript they work by reloading. `/pwa.js` does it in place: it fetches that page, appends only the new items, and collapses without a request. Lists that grow with time otherwise go month by month (Gastos, Cambios del mes).
+
 The tabs are Resumen, Gastos and, in the middle, **Deptos** for admins or **Mi depto** for everyone else, logged out included. The list of apartments is on Resumen for everyone, and on Deptos for admins, with the month's collection.
 
 ```mermaid

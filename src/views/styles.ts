@@ -143,6 +143,11 @@ details.bill>summary::-webkit-details-marker{display:none}
 .avisos p,.avisos-invite p{margin:0}
 .avisos-invite{border:2px solid var(--brand);margin:20px 20px 0}
 .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.paging{display:flex;flex-direction:column;align-items:center;gap:6px}
+.paging:has(a:not([hidden])){margin-top:12px}
+.paging .btn{width:100%}
+.paging .link-button{align-self:center}
+.paging [hidden]{display:none}
 .page-title h2{margin:0;font-size:1.6rem}
 .page-title p{margin:4px 0 0}
 .due-match{border:2px solid var(--brand);border-radius:12px;background:var(--brand-tint);padding:4px}

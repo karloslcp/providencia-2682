@@ -5,7 +5,7 @@ import type { DirectoryEntry, PayeeProfile } from "../db/directory";
 import type { PublicData } from "../db/public";
 import type { Viewer } from "../db/session";
 import { Flash } from "./app";
-import { Icon, Layout, ReceiptBadge } from "./components";
+import { Icon, Layout, PAGE, Paging, ReceiptBadge } from "./components";
 import { dayShortYear } from "./format";
 import { CLIENT_SRC } from "./assets";
 
@@ -81,17 +81,41 @@ export const DirectorioPage: FC<{ data: PublicData; viewer: Viewer; entries: Dir
   </Layout>
 );
 
+/** A payee's jobs: the expenses paid to them, newest first. */
+const JobList: FC<{ jobs: PayeeProfile["jobs"] }> = ({ jobs }) => (
+  <ul class="list" id="trabajos-lista">
+    {jobs.map((j) => (
+      <li class={j.voided ? "expense is-voided" : "expense"}>
+        <div class="row">
+          <a class="row-link" href={`/app/gastos/${j.id}`} style="font-weight:600">
+            {j.description}
+          </a>
+          <b class="num" style="white-space:nowrap">
+            {j.voided ? <s>{formatCents(j.amountCents)}</s> : formatCents(j.amountCents)}
+          </b>
+        </div>
+        <div class="meta">
+          <span>
+            {dayShortYear(j.spentOn)} · {j.category}
+            {j.voided && " · Anulado"}
+          </span>
+          {j.hasReceipt && <ReceiptBadge open />}
+        </div>
+      </li>
+    ))}
+  </ul>
+);
+
 export const PayeePage: FC<{
   data: PublicData;
   viewer: Viewer;
   profile: PayeeProfile;
   canEdit: boolean;
   canRecord?: boolean;
-  all: boolean;
+  ver?: number;
   ok?: string;
-}> = ({ data, viewer, profile, canEdit, canRecord, all, ok }) => {
+}> = ({ data, viewer, profile, canEdit, canRecord, ver = PAGE, ok }) => {
   const p = profile.payee;
-  const jobs = all ? profile.jobs : profile.jobs.slice(0, 10);
   const liveJobs = profile.jobs.filter((j) => !j.voided).length;
   return (
     <Layout title={p.name} tab="directorio" buildingName={data.buildingName} term={data.term} viewer={viewer}>
@@ -181,33 +205,11 @@ export const PayeePage: FC<{
                 ))}
             </div>
           )}
-          {jobs.length > 0 && (
-            <ul class="list">
-              {jobs.map((j) => (
-                <li class={j.voided ? "expense is-voided" : "expense"}>
-                  <div class="row">
-                    <a class="row-link" href={`/app/gastos/${j.id}`} style="font-weight:600">
-                      {j.description}
-                    </a>
-                    <b class="num" style="white-space:nowrap">
-                      {j.voided ? <s>{formatCents(j.amountCents)}</s> : formatCents(j.amountCents)}
-                    </b>
-                  </div>
-                  <div class="meta">
-                    <span>
-                      {dayShortYear(j.spentOn)} · {j.category}
-                      {j.voided && " · Anulado"}
-                    </span>
-                    {j.hasReceipt && <ReceiptBadge open />}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {!all && profile.jobs.length > jobs.length && (
-            <a class="btn secondary" href={`/app/directorio/${p.id}?todos=1`}>
-              Ver todos ({profile.jobs.length})
-            </a>
+          {profile.jobs.length > 0 && (
+            <>
+              <JobList jobs={profile.jobs.slice(0, ver)} />
+              <Paging list="trabajos-lista" href={`/app/directorio/${p.id}`} shown={ver} remaining={profile.jobs.length - ver} />
+            </>
           )}
         </section>
       </main>

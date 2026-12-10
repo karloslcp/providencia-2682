@@ -6,7 +6,7 @@ import type { PublicData } from "../db/public";
 import type { FormOptions, RecentRecord } from "../db/records";
 import type { Viewer } from "../db/session";
 import { Flash } from "./app";
-import { Icon, Layout, StatusPill, statusDetail, type IconName } from "./components";
+import { Icon, Layout, PAGE, Paging, StatusPill, statusDetail, type IconName } from "./components";
 import { dayLong, dayShortYear } from "./format";
 import type { PaymentPreview } from "./model";
 import { BillsSection, stateText, type DueBill } from "./recurring";
@@ -65,17 +65,39 @@ const MoreOptions: FC<{ viewer: Viewer }> = ({ viewer }) => {
   );
 };
 
+/** "Últimos registros" on the admin home: payments and expenses, newest first. */
+const RecentList: FC<{ items: RecentRecord[] }> = ({ items }) => (
+  <ul class="list" id="recientes-lista">
+    {items.map((x) => (
+      <li class="expense">
+        <div class="row">
+          <a class="row-link" href={x.kind === "gasto" ? `/app/gastos/${x.id}` : `/app/pagos/${x.id}`} style="font-weight:600">
+            {x.kind === "pago" ? `Pago · ${x.title}` : x.title}
+          </a>
+          <b class="num">{formatCents(x.amountCents)}</b>
+        </div>
+        <div class="meta">
+          <span>{dayShortYear(x.date)}</span>
+          <span>{x.recordedBy}</span>
+        </div>
+      </li>
+    ))}
+  </ul>
+);
+
 export const InicioPage: FC<{
   data: PublicData;
   viewer: Viewer;
   notice: TermEndNotice | null;
   recent: RecentRecord[];
+  /** How many of the recent records to show (recent has up to 5 more, to know if there are). */
+  ver?: number;
   due: DueBill[];
   todayIso: IsoDate;
   canRecord: boolean;
   ok?: string;
   error?: string;
-}> = ({ data, viewer, notice, recent, due, todayIso, canRecord, ok, error }) => {
+}> = ({ data, viewer, notice, recent, ver = PAGE, due, todayIso, canRecord, ok, error }) => {
   return (
     <Layout title="Administración" tab="inicio" buildingName={data.buildingName} term={data.term} viewer={viewer}>
       <main>
@@ -117,22 +139,10 @@ export const InicioPage: FC<{
               Todavía no se ha registrado nada en la app.
             </p>
           ) : (
-            <ul class="list">
-              {recent.map((x) => (
-                <li class="expense">
-                  <div class="row">
-                    <a class="row-link" href={x.kind === "gasto" ? `/app/gastos/${x.id}` : `/app/pagos/${x.id}`} style="font-weight:600">
-                      {x.kind === "pago" ? `Pago · ${x.title}` : x.title}
-                    </a>
-                    <b class="num">{formatCents(x.amountCents)}</b>
-                  </div>
-                  <div class="meta">
-                    <span>{dayShortYear(x.date)}</span>
-                    <span>{x.recordedBy}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <>
+              <RecentList items={recent.slice(0, ver)} />
+              <Paging list="recientes-lista" href="/app/inicio" shown={ver} remaining={recent.length - ver} />
+            </>
           )}
         </section>
 

@@ -255,10 +255,10 @@ describe("recording from the tabs", () => {
       employeeId: null,
       recurring: [],
     };
-    const admin = await html(<PayeePage data={fixture()} viewer={ADMIN} profile={profile} canEdit canRecord all={false} />);
+    const admin = await html(<PayeePage data={fixture()} viewer={ADMIN} profile={profile} canEdit canRecord />);
     expect(admin).toContain("/app/gastos/nuevo?beneficiario=7&amp;volver=/app/directorio/7");
     expect(admin).toContain("Registrar pago a Plomería Pérez");
-    const neighbour = await html(<PayeePage data={fixture()} viewer={VIEWER} profile={profile} canEdit={false} canRecord={false} all={false} />);
+    const neighbour = await html(<PayeePage data={fixture()} viewer={VIEWER} profile={profile} canEdit={false} canRecord={false} />);
     expect(neighbour).not.toContain("/app/gastos/nuevo");
 
     const payees = [{ id: 7, name: "Plomería Pérez" }];
@@ -357,5 +357,34 @@ describe("Mi depto and Deptos", () => {
     expect(page).toContain("Cobranza de noviembre");
     const locked = await html(<MiDeptoLockedPage data={fixture()} />);
     expect(locked).toContain('href="/app/mi-depto"');
+  });
+});
+
+describe("long lists show the first few", () => {
+  it("shows 5, then 5 more at a time in the same list, and back to 5", async () => {
+    const job = (i: number) => ({
+      id: i, spentOn: `2026-${String(12 - i).padStart(2, "0")}-01`, description: `Trabajo ${i}`, amountCents: 1000, category: "Mantenimiento",
+      voided: false, hasReceipt: false,
+    });
+    const profile = {
+      payee: { id: 7, name: "Plomería Pérez", publicLabel: "Plomero", phone: null, whatsapp: false, email: null, services: null, featured: true },
+      categories: [], jobs: [1, 2, 3, 4, 5, 6, 7].map(job), totalCents: 7000, firstJobOn: "2026-05-01", employeeId: null, recurring: [],
+    };
+    const first = await html(<PayeePage data={fixture()} viewer={VIEWER} profile={profile as never} canEdit={false} />);
+    expect(first.match(/Trabajo \d/g)).toEqual(["Trabajo 1", "Trabajo 2", "Trabajo 3", "Trabajo 4", "Trabajo 5"]);
+    expect(first).toMatch(/<a class="btn secondary" href="\/app\/directorio\/7\?ver=10#trabajos-lista" data-more="true">Ver 2 más/);
+    expect(first).toMatch(/data-less="true" hidden=""/);
+
+    // "Ver 2 más" (?ver=10): the same list, grown; no more to show, and "Ver menos" back to 5.
+    const all = await html(<PayeePage data={fixture()} viewer={VIEWER} profile={profile as never} canEdit={false} ver={10} />);
+    expect(all.match(/Trabajo \d/g)).toHaveLength(7);
+    expect(all.match(/<ul class="list" id="trabajos-lista">/g)).toHaveLength(1);
+    expect(all).toMatch(/data-more="true" hidden=""/);
+    expect(all).toMatch(/href="\/app\/directorio\/7\?ver=5#trabajos-lista" data-less="true">/);
+  });
+
+  it("reads ?ver= as a multiple of 5, at least 5", async () => {
+    const { pageSize } = await import("../src/views/components");
+    expect([undefined, "", "abc", "3", "5", "12", "15", "-10", "99999"].map(pageSize)).toEqual([5, 5, 5, 5, 5, 10, 15, 5, 2000]);
   });
 });
