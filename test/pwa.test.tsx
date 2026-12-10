@@ -23,6 +23,13 @@ describe("installing as an app", () => {
     expect(m.short_name.length).toBeLessThanOrEqual(12);
   });
 
+  it("keeps regex escapes in the served script", () => {
+    // PWA_JS is a template literal: a lone "\d" in it is served as "d". "Ver menos" relies on this one to reset "Ver 5 más".
+    expect(PWA_JS).toContain(String.raw`/([?&]ver=)\d+/`);
+    const reset = new Function("href", `return href.replace(/([?&]ver=)\\d+/, "$1" + 10);`);
+    expect(reset("/app/mi-depto?ver=25#pagos-lista")).toBe("/app/mi-depto?ver=10#pagos-lista");
+  });
+
   it("ships scripts that parse", () => {
     expect(() => new Function(SW_JS)).not.toThrow();
     expect(() => new Function(PWA_JS)).not.toThrow();
