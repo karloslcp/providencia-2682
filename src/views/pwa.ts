@@ -137,7 +137,7 @@ export const PWA_JS = `
       var dropped = 0;
       while (list.children.length > step) { list.removeChild(list.lastElementChild); dropped++; }
       var left = dropped + (more.hidden ? 0 : step);
-      more.href = more.href.replace(/([?&]ver=)\d+/, "$1" + step * 2);
+      more.href = more.href.replace(/([?&]ver=)\\d+/, "$1" + step * 2);
       more.textContent = "Ver " + Math.min(step, left) + " más";
       more.hidden = left === 0;
       less.hidden = true;
