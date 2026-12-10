@@ -435,7 +435,7 @@ app.get("/app/inicio", async (c) => {
   const [data, state, recent, recurring] = await Promise.all([
     loadPublicData(c.env.DB),
     loadAdminState(c.env.DB),
-    loadRecent(c.env.DB),
+    loadRecent(c.env.DB, 20),
     loadRecurring(c.env.DB),
   ]);
   const notice = state.openTerm ? termEndNotice(state.termEndMonth, state.openTerm.startedAt.slice(0, 10), t) : null;
@@ -1086,7 +1086,6 @@ app.get("/app/directorio/:id{[0-9]+}", async (c) => {
       profile={profile}
       canEdit={editsDirectory(v)}
       canRecord={canRecord(v.role, v.handoverPending)}
-      all={c.req.query("todos") === "1"}
       ok={c.req.query("ok")}
     />,
   );

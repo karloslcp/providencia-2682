@@ -6,7 +6,7 @@ import type { PublicData } from "../db/public";
 import type { FormOptions, RecentRecord } from "../db/records";
 import type { Viewer } from "../db/session";
 import { Flash } from "./app";
-import { Icon, Layout, StatusPill, statusDetail, type IconName } from "./components";
+import { FIRST_FEW, Icon, Layout, MoreItems, StatusPill, statusDetail, type IconName } from "./components";
 import { dayLong, dayShortYear } from "./format";
 import type { PaymentPreview } from "./model";
 import { BillsSection, stateText, type DueBill } from "./recurring";
@@ -65,6 +65,26 @@ const MoreOptions: FC<{ viewer: Viewer }> = ({ viewer }) => {
   );
 };
 
+/** "Últimos registros" on the admin home: payments and expenses, newest first. */
+const RecentList: FC<{ items: RecentRecord[] }> = ({ items }) => (
+  <ul class="list">
+    {items.map((x) => (
+      <li class="expense">
+        <div class="row">
+          <a class="row-link" href={x.kind === "gasto" ? `/app/gastos/${x.id}` : `/app/pagos/${x.id}`} style="font-weight:600">
+            {x.kind === "pago" ? `Pago · ${x.title}` : x.title}
+          </a>
+          <b class="num">{formatCents(x.amountCents)}</b>
+        </div>
+        <div class="meta">
+          <span>{dayShortYear(x.date)}</span>
+          <span>{x.recordedBy}</span>
+        </div>
+      </li>
+    ))}
+  </ul>
+);
+
 export const InicioPage: FC<{
   data: PublicData;
   viewer: Viewer;
@@ -117,22 +137,14 @@ export const InicioPage: FC<{
               Todavía no se ha registrado nada en la app.
             </p>
           ) : (
-            <ul class="list">
-              {recent.map((x) => (
-                <li class="expense">
-                  <div class="row">
-                    <a class="row-link" href={x.kind === "gasto" ? `/app/gastos/${x.id}` : `/app/pagos/${x.id}`} style="font-weight:600">
-                      {x.kind === "pago" ? `Pago · ${x.title}` : x.title}
-                    </a>
-                    <b class="num">{formatCents(x.amountCents)}</b>
-                  </div>
-                  <div class="meta">
-                    <span>{dayShortYear(x.date)}</span>
-                    <span>{x.recordedBy}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <>
+              <RecentList items={recent.slice(0, FIRST_FEW)} />
+              {recent.length > FIRST_FEW && (
+                <MoreItems label={`Ver ${recent.length - FIRST_FEW} registros más`}>
+                  <RecentList items={recent.slice(FIRST_FEW)} />
+                </MoreItems>
+              )}
+            </>
           )}
         </section>
 

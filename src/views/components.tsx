@@ -155,6 +155,23 @@ export const Icon: FC<{ name: IconName; size?: number }> = ({ name, size = 16 })
   </svg>
 );
 
+/**
+ * Long lists show the first few (FIRST_FEW); the rest open in place with one
+ * tap, without reloading, and work without JavaScript. label: what the
+ * closed button says, e.g. "Ver 9 pagos anteriores".
+ */
+export const FIRST_FEW = 5;
+
+export const MoreItems: FC<{ label: string; children?: unknown }> = ({ label, children }) => (
+  <details class="more-items">
+    <summary>
+      <span class="when-closed">{label}</span>
+      <span class="when-open">Ver menos</span>
+    </summary>
+    {children}
+  </details>
+);
+
 /** Admins see the Deptos tab and the admin home; their role, not whether recording is paused right now. */
 export const administers = (v: { role: Viewer["role"] }) => canRecord(v.role, false);
 

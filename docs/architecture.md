@@ -40,6 +40,8 @@ flowchart LR
 
 ## Pages
 
+Long lists show the first 5 and fold the rest behind one button ("Ver 9 pagos anteriores") that opens them in place, without reloading and without JavaScript (`MoreItems` in `src/views/components.tsx`): an apartment's payments, a payee's jobs, and "Últimos registros" on the admin home (the latest 20). Lists that grow with time otherwise go month by month (Gastos, Cambios del mes).
+
 The tabs are Resumen, Gastos and, in the middle, **Deptos** for admins or **Mi depto** for everyone else, logged out included. The list of apartments is on Resumen for everyone, and on Deptos for admins, with the month's collection.
 
 ```mermaid

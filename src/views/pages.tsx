@@ -4,7 +4,7 @@ import { formatCents } from "../domain/money";
 import type { PublicData } from "../db/public";
 import type { PrivateExtras } from "../db/private";
 import type { Viewer } from "../db/session";
-import { Icon, Layout, MonthSwitcher, StatusPill, statusDetail, ReceiptBadge, type Tab } from "./components";
+import { FIRST_FEW, Icon, Layout, MonthSwitcher, MoreItems, StatusPill, statusDetail, ReceiptBadge, type Tab } from "./components";
 import { dayLong, dayShort, dayShortYear, monthLower, monthShort } from "./format";
 import type { ApartmentRow, DeptoModel, GastosModel, ResumenModel } from "./model";
 import { Flash } from "./app";
@@ -431,25 +431,14 @@ export const DeptoPage: FC<Common & { m: DeptoModel; path: string; back: { href:
           {m.payments.length === 0 ? (
             <p class="muted">Todavía no hay pagos registrados.</p>
           ) : (
-            <ul class="list payments">
-              {m.payments.map((p) => (
-                <li class={p.voidReason !== undefined ? "is-voided" : undefined}>
-                  <div class="row" style="font-weight:700">
-                    {priv ? <a class="row-link" href={`/app/pagos/${p.id}`}>{dayShortYear(p.paidOn)}</a> : <span>{dayShortYear(p.paidOn)}</span>}
-                    <span class="num">{p.voidReason !== undefined ? <s>{formatCents(p.amountCents)}</s> : formatCents(p.amountCents)}</span>
-                  </div>
-                  {p.voidReason !== undefined && <div class="void-note">Anulado: {p.voidReason}. No cuenta.</div>}
-                  {p.covers && <div class="small muted">{p.covers}</div>}
-                  {priv?.payments.get(p.id) && (
-                    <div class="small muted">
-                      {METHOD(priv.payments.get(p.id)!.method)}
-                      {priv.payments.get(p.id)!.reference && ` · Ref. ${priv.payments.get(p.id)!.reference}`}
-                      {priv.payments.get(p.id)!.note && ` · ${priv.payments.get(p.id)!.note}`}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <>
+              <PaymentList payments={m.payments.slice(0, FIRST_FEW)} priv={priv} />
+              {m.payments.length > FIRST_FEW && (
+                <MoreItems label={`Ver ${m.payments.length - FIRST_FEW} pagos anteriores`}>
+                  <PaymentList payments={m.payments.slice(FIRST_FEW)} priv={priv} />
+                </MoreItems>
+              )}
+            </>
           )}
           <p class="small muted" style="margin:0">
             Cada pago se aplica primero a la cuota más antigua pendiente.
@@ -459,6 +448,29 @@ export const DeptoPage: FC<Common & { m: DeptoModel; path: string; back: { href:
     </Layout>
   );
 };
+
+/** An apartment's payments, newest first. */
+const PaymentList: FC<{ payments: DeptoModel["payments"]; priv?: PrivateExtras }> = ({ payments, priv }) => (
+  <ul class="list payments">
+    {payments.map((p) => (
+      <li class={p.voidReason !== undefined ? "is-voided" : undefined}>
+        <div class="row" style="font-weight:700">
+          {priv ? <a class="row-link" href={`/app/pagos/${p.id}`}>{dayShortYear(p.paidOn)}</a> : <span>{dayShortYear(p.paidOn)}</span>}
+          <span class="num">{p.voidReason !== undefined ? <s>{formatCents(p.amountCents)}</s> : formatCents(p.amountCents)}</span>
+        </div>
+        {p.voidReason !== undefined && <div class="void-note">Anulado: {p.voidReason}. No cuenta.</div>}
+        {p.covers && <div class="small muted">{p.covers}</div>}
+        {priv?.payments.get(p.id) && (
+          <div class="small muted">
+            {METHOD(priv.payments.get(p.id)!.method)}
+            {priv.payments.get(p.id)!.reference && ` · Ref. ${priv.payments.get(p.id)!.reference}`}
+            {priv.payments.get(p.id)!.note && ` · ${priv.payments.get(p.id)!.note}`}
+          </div>
+        )}
+      </li>
+    ))}
+  </ul>
+);
 
 export const GastosPage: FC<Common & { m: GastosModel; due?: DueBill[]; error?: string }> = ({
   data,

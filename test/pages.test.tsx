@@ -255,10 +255,10 @@ describe("recording from the tabs", () => {
       employeeId: null,
       recurring: [],
     };
-    const admin = await html(<PayeePage data={fixture()} viewer={ADMIN} profile={profile} canEdit canRecord all={false} />);
+    const admin = await html(<PayeePage data={fixture()} viewer={ADMIN} profile={profile} canEdit canRecord />);
     expect(admin).toContain("/app/gastos/nuevo?beneficiario=7&amp;volver=/app/directorio/7");
     expect(admin).toContain("Registrar pago a Plomería Pérez");
-    const neighbour = await html(<PayeePage data={fixture()} viewer={VIEWER} profile={profile} canEdit={false} canRecord={false} all={false} />);
+    const neighbour = await html(<PayeePage data={fixture()} viewer={VIEWER} profile={profile} canEdit={false} canRecord={false} />);
     expect(neighbour).not.toContain("/app/gastos/nuevo");
 
     const payees = [{ id: 7, name: "Plomería Pérez" }];
@@ -357,5 +357,23 @@ describe("Mi depto and Deptos", () => {
     expect(page).toContain("Cobranza de noviembre");
     const locked = await html(<MiDeptoLockedPage data={fixture()} />);
     expect(locked).toContain('href="/app/mi-depto"');
+  });
+});
+
+describe("long lists show the first few", () => {
+  it("folds the rest behind one button that opens in place", async () => {
+    const job = (i: number) => ({
+      id: i, spentOn: `2026-${String(12 - i).padStart(2, "0")}-01`, description: `Trabajo ${i}`, amountCents: 1000, category: "Mantenimiento",
+      voided: false, hasReceipt: false,
+    });
+    const profile = {
+      payee: { id: 7, name: "Plomería Pérez", publicLabel: "Plomero", phone: null, whatsapp: false, email: null, services: null, featured: true },
+      categories: [], jobs: [1, 2, 3, 4, 5, 6, 7].map(job), totalCents: 7000, firstJobOn: "2026-05-01", employeeId: null, recurring: [],
+    };
+    const page = await html(<PayeePage data={fixture()} viewer={VIEWER} profile={profile as never} canEdit={false} />);
+    const [shown, folded] = page.split('<details class="more-items">');
+    expect(shown!.match(/Trabajo \d/g)).toEqual(["Trabajo 1", "Trabajo 2", "Trabajo 3", "Trabajo 4", "Trabajo 5"]);
+    expect(folded).toContain("Ver 2 trabajos anteriores");
+    expect(folded!.match(/Trabajo \d/g)).toEqual(["Trabajo 6", "Trabajo 7"]);
   });
 });
