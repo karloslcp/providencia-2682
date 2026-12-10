@@ -5,7 +5,7 @@ import type { DirectoryEntry, PayeeProfile } from "../db/directory";
 import type { PublicData } from "../db/public";
 import type { Viewer } from "../db/session";
 import { Flash } from "./app";
-import { FIRST_FEW, Icon, Layout, MoreItems, ReceiptBadge } from "./components";
+import { Icon, Layout, PAGE, Paging, ReceiptBadge } from "./components";
 import { dayShortYear } from "./format";
 import { CLIENT_SRC } from "./assets";
 
@@ -83,7 +83,7 @@ export const DirectorioPage: FC<{ data: PublicData; viewer: Viewer; entries: Dir
 
 /** A payee's jobs: the expenses paid to them, newest first. */
 const JobList: FC<{ jobs: PayeeProfile["jobs"] }> = ({ jobs }) => (
-  <ul class="list">
+  <ul class="list" id="trabajos-lista">
     {jobs.map((j) => (
       <li class={j.voided ? "expense is-voided" : "expense"}>
         <div class="row">
@@ -112,8 +112,9 @@ export const PayeePage: FC<{
   profile: PayeeProfile;
   canEdit: boolean;
   canRecord?: boolean;
+  ver?: number;
   ok?: string;
-}> = ({ data, viewer, profile, canEdit, canRecord, ok }) => {
+}> = ({ data, viewer, profile, canEdit, canRecord, ver = PAGE, ok }) => {
   const p = profile.payee;
   const liveJobs = profile.jobs.filter((j) => !j.voided).length;
   return (
@@ -204,11 +205,11 @@ export const PayeePage: FC<{
                 ))}
             </div>
           )}
-          {profile.jobs.length > 0 && <JobList jobs={profile.jobs.slice(0, FIRST_FEW)} />}
-          {profile.jobs.length > FIRST_FEW && (
-            <MoreItems label={`Ver ${profile.jobs.length - FIRST_FEW} trabajos anteriores`}>
-              <JobList jobs={profile.jobs.slice(FIRST_FEW)} />
-            </MoreItems>
+          {profile.jobs.length > 0 && (
+            <>
+              <JobList jobs={profile.jobs.slice(0, ver)} />
+              <Paging list="trabajos-lista" href={`/app/directorio/${p.id}`} shown={ver} remaining={profile.jobs.length - ver} />
+            </>
           )}
         </section>
       </main>

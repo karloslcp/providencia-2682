@@ -143,14 +143,11 @@ details.bill>summary::-webkit-details-marker{display:none}
 .avisos p,.avisos-invite p{margin:0}
 .avisos-invite{border:2px solid var(--brand);margin:20px 20px 0}
 .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-details.more-items>summary{list-style:none;display:flex;justify-content:center;align-items:center;min-height:48px;border:1px solid var(--line-strong);border-radius:12px;background:#fff;font-weight:600;color:var(--brand);cursor:pointer;padding:0 16px}
-details.more-items>summary::-webkit-details-marker{display:none}
-details.more-items .when-open,details.more-items[open] .when-closed{display:none}
-details.more-items[open] .when-open{display:inline}
-details.more-items>ul{margin-top:12px}
-/* Open, "Ver menos" moves below the extra items where browsers allow it; elsewhere it stays above them. */
-details.more-items[open]{display:flex;flex-direction:column}
-details.more-items[open]>summary{order:1;margin-top:12px}
+.paging{display:flex;flex-direction:column;align-items:center;gap:6px}
+.paging:has(a:not([hidden])){margin-top:12px}
+.paging .btn{width:100%}
+.paging .link-button{align-self:center}
+.paging [hidden]{display:none}
 .page-title h2{margin:0;font-size:1.6rem}
 .page-title p{margin:4px 0 0}
 .due-match{border:2px solid var(--brand);border-radius:12px;background:var(--brand-tint);padding:4px}

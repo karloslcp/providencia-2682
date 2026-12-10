@@ -29,7 +29,7 @@ import { createMonthlyCharges } from "./db/charges";
 import { InstalarPage, OfflinePage } from "./views/install";
 import { MANIFEST, PWA_JS, SW_JS } from "./views/pwa";
 import { deptoNav, returnTo, withOk } from "./views/nav";
-import { administers } from "./views/components";
+import { administers, PAGE, pageSize } from "./views/components";
 import { assetCache } from "./views/assets";
 import { deleteSubscription, notifyApartment, parseSubscription, saveSubscription, sendBillReminders, sendFeeReminders, sendTest } from "./db/push";
 import { paymentRecorded, paymentVoided } from "./views/notices";
@@ -181,7 +181,19 @@ app.get("/deptos/:number{[0-9]+}", async (c) => {
   const m = deptoModel(data, number, t, Number(c.req.query("anio")) || undefined);
   if (!m) return c.html(<NotFoundPage buildingName={data.buildingName} />, 404);
   const { back, tab } = deptoNav({ loggedIn: false, admin: false, own: false, fromResumen: true });
-  return c.html(<DeptoPage data={data} today={t} host="" m={m} path={`/deptos/${number}`} back={back} tab={tab} />);
+  return c.html(
+    <DeptoPage
+      data={data}
+      today={t}
+      host=""
+      m={m}
+      path={`/deptos/${number}`}
+      back={back}
+      tab={tab}
+      ver={pageSize(c.req.query("ver"))}
+      pageHref={withoutVer(c.req.url)}
+    />,
+  );
 });
 
 app.get("/gastos", async (c) => {
@@ -291,6 +303,8 @@ app.get("/app/deptos/:number{[0-9]+}", async (c) => {
       path={`/app/deptos/${number}${fromResumen ? "?desde=resumen" : ""}`}
       back={back}
       tab={tab}
+      ver={pageSize(c.req.query("ver"))}
+      pageHref={withoutVer(c.req.url)}
       canRecord={canRecord(v.role, v.handoverPending)}
       ok={c.req.query("ok")}
     />,
@@ -316,6 +330,8 @@ app.get("/app/mi-depto", async (c) => {
       path="/app/mi-depto"
       back={null}
       tab="midepto"
+      ver={pageSize(c.req.query("ver"))}
+      pageHref={withoutVer(c.req.url)}
       canRecord={canRecord(v.role, v.handoverPending)}
       ok={c.req.query("ok")}
     />,
@@ -432,10 +448,11 @@ app.get("/app/inicio", async (c) => {
   const v = c.get("viewer");
   if (v.role === "vecino") return c.redirect("/app/", 303);
   const t = today(c.env);
+  const ver = pageSize(c.req.query("ver"));
   const [data, state, recent, recurring] = await Promise.all([
     loadPublicData(c.env.DB),
     loadAdminState(c.env.DB),
-    loadRecent(c.env.DB, 20),
+    loadRecent(c.env.DB, ver + PAGE),
     loadRecurring(c.env.DB),
   ]);
   const notice = state.openTerm ? termEndNotice(state.termEndMonth, state.openTerm.startedAt.slice(0, 10), t) : null;
@@ -446,6 +463,7 @@ app.get("/app/inicio", async (c) => {
       viewer={v}
       notice={notice}
       recent={recent}
+      ver={ver}
       due={due}
       todayIso={t}
       canRecord={canRecord(v.role, v.handoverPending)}
@@ -483,6 +501,13 @@ app.post("/app/avisos/prueba", async (c) => {
   const url = canRecord(v.role, false) ? "/app/gastos#por-pagar" : apt ? `/app/deptos/${apt.number}` : "/app/";
   return c.json(await sendTest(c.env.DB, vapid, v.email, url));
 });
+
+/** This page's address without ?ver=, for the "Ver más" links under its list. */
+function withoutVer(url: string): string {
+  const u = new URL(url);
+  u.searchParams.delete("ver");
+  return u.pathname + u.search;
+}
 
 /** Notifies an apartment about one of its payments after the response is sent, so the admin doesn't wait for it. */
 function tellApartment(c: Context<AppEnv>, apartmentId: number, which: typeof paymentRecorded, amountCents: number, paidOn: IsoDate) {
@@ -1086,6 +1111,7 @@ app.get("/app/directorio/:id{[0-9]+}", async (c) => {
       profile={profile}
       canEdit={editsDirectory(v)}
       canRecord={canRecord(v.role, v.handoverPending)}
+      ver={pageSize(c.req.query("ver"))}
       ok={c.req.query("ok")}
     />,
   );

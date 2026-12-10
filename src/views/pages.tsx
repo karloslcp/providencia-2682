@@ -4,7 +4,7 @@ import { formatCents } from "../domain/money";
 import type { PublicData } from "../db/public";
 import type { PrivateExtras } from "../db/private";
 import type { Viewer } from "../db/session";
-import { FIRST_FEW, Icon, Layout, MonthSwitcher, MoreItems, StatusPill, statusDetail, ReceiptBadge, type Tab } from "./components";
+import { Icon, Layout, MonthSwitcher, PAGE, Paging, StatusPill, statusDetail, ReceiptBadge, type Tab } from "./components";
 import { dayLong, dayShort, dayShortYear, monthLower, monthShort } from "./format";
 import type { ApartmentRow, DeptoModel, GastosModel, ResumenModel } from "./model";
 import { Flash } from "./app";
@@ -318,13 +318,17 @@ const MONTH_LABEL: Record<DeptoModel["months"][number]["state"], string> = {
  * to it), e.g. /app/mi-depto or /deptos/4?desde=resumen. back: where the
  * back link goes; none on "Mi depto", which is a tab of its own.
  */
-export const DeptoPage: FC<Common & { m: DeptoModel; path: string; back: { href: string; label: string } | null; tab: Tab }> = ({
+export const DeptoPage: FC<
+  Common & { m: DeptoModel; path: string; back: { href: string; label: string } | null; tab: Tab; ver?: number; pageHref?: string }
+> = ({
   data,
   today,
   m,
   path,
   back,
   tab,
+  ver = PAGE,
+  pageHref = path,
   viewer,
   priv,
   canRecord,
@@ -432,12 +436,8 @@ export const DeptoPage: FC<Common & { m: DeptoModel; path: string; back: { href:
             <p class="muted">Todavía no hay pagos registrados.</p>
           ) : (
             <>
-              <PaymentList payments={m.payments.slice(0, FIRST_FEW)} priv={priv} />
-              {m.payments.length > FIRST_FEW && (
-                <MoreItems label={`Ver ${m.payments.length - FIRST_FEW} pagos anteriores`}>
-                  <PaymentList payments={m.payments.slice(FIRST_FEW)} priv={priv} />
-                </MoreItems>
-              )}
+              <PaymentList id="pagos-lista" payments={m.payments.slice(0, ver)} priv={priv} />
+              <Paging list="pagos-lista" href={pageHref} shown={ver} remaining={m.payments.length - ver} />
             </>
           )}
           <p class="small muted" style="margin:0">
@@ -450,8 +450,8 @@ export const DeptoPage: FC<Common & { m: DeptoModel; path: string; back: { href:
 };
 
 /** An apartment's payments, newest first. */
-const PaymentList: FC<{ payments: DeptoModel["payments"]; priv?: PrivateExtras }> = ({ payments, priv }) => (
-  <ul class="list payments">
+const PaymentList: FC<{ id: string; payments: DeptoModel["payments"]; priv?: PrivateExtras }> = ({ id, payments, priv }) => (
+  <ul class="list payments" id={id}>
     {payments.map((p) => (
       <li class={p.voidReason !== undefined ? "is-voided" : undefined}>
         <div class="row" style="font-weight:700">

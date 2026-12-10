@@ -361,7 +361,7 @@ describe("Mi depto and Deptos", () => {
 });
 
 describe("long lists show the first few", () => {
-  it("folds the rest behind one button that opens in place", async () => {
+  it("shows 5, then 5 more at a time in the same list, and back to 5", async () => {
     const job = (i: number) => ({
       id: i, spentOn: `2026-${String(12 - i).padStart(2, "0")}-01`, description: `Trabajo ${i}`, amountCents: 1000, category: "Mantenimiento",
       voided: false, hasReceipt: false,
@@ -370,10 +370,21 @@ describe("long lists show the first few", () => {
       payee: { id: 7, name: "Plomería Pérez", publicLabel: "Plomero", phone: null, whatsapp: false, email: null, services: null, featured: true },
       categories: [], jobs: [1, 2, 3, 4, 5, 6, 7].map(job), totalCents: 7000, firstJobOn: "2026-05-01", employeeId: null, recurring: [],
     };
-    const page = await html(<PayeePage data={fixture()} viewer={VIEWER} profile={profile as never} canEdit={false} />);
-    const [shown, folded] = page.split('<details class="more-items">');
-    expect(shown!.match(/Trabajo \d/g)).toEqual(["Trabajo 1", "Trabajo 2", "Trabajo 3", "Trabajo 4", "Trabajo 5"]);
-    expect(folded).toContain("Ver 2 trabajos anteriores");
-    expect(folded!.match(/Trabajo \d/g)).toEqual(["Trabajo 6", "Trabajo 7"]);
+    const first = await html(<PayeePage data={fixture()} viewer={VIEWER} profile={profile as never} canEdit={false} />);
+    expect(first.match(/Trabajo \d/g)).toEqual(["Trabajo 1", "Trabajo 2", "Trabajo 3", "Trabajo 4", "Trabajo 5"]);
+    expect(first).toMatch(/<a class="btn secondary" href="\/app\/directorio\/7\?ver=10#trabajos-lista" data-more="true">Ver 2 más/);
+    expect(first).toMatch(/data-less="true" hidden=""/);
+
+    // "Ver 2 más" (?ver=10): the same list, grown; no more to show, and "Ver menos" back to 5.
+    const all = await html(<PayeePage data={fixture()} viewer={VIEWER} profile={profile as never} canEdit={false} ver={10} />);
+    expect(all.match(/Trabajo \d/g)).toHaveLength(7);
+    expect(all.match(/<ul class="list" id="trabajos-lista">/g)).toHaveLength(1);
+    expect(all).toMatch(/data-more="true" hidden=""/);
+    expect(all).toMatch(/href="\/app\/directorio\/7\?ver=5#trabajos-lista" data-less="true">/);
+  });
+
+  it("reads ?ver= as a multiple of 5, at least 5", async () => {
+    const { pageSize } = await import("../src/views/components");
+    expect([undefined, "", "abc", "3", "5", "12", "15", "-10", "99999"].map(pageSize)).toEqual([5, 5, 5, 5, 5, 10, 15, 5, 2000]);
   });
 });

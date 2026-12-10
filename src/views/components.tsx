@@ -156,21 +156,37 @@ export const Icon: FC<{ name: IconName; size?: number }> = ({ name, size = 16 })
 );
 
 /**
- * Long lists show the first few (FIRST_FEW); the rest open in place with one
- * tap, without reloading, and work without JavaScript. label: what the
- * closed button says, e.g. "Ver 9 pagos anteriores".
+ * Long lists show 5 items; "Ver 5 más" adds the next 5 to the same list, as
+ * many times as there are more, and "Ver menos" goes back to the first 5.
+ * Both are links to the same page with ?ver=N (how many to show), so they
+ * work without JavaScript by reloading; /pwa.js does it in place instead.
  */
-export const FIRST_FEW = 5;
+export const PAGE = 5;
 
-export const MoreItems: FC<{ label: string; children?: unknown }> = ({ label, children }) => (
-  <details class="more-items">
-    <summary>
-      <span class="when-closed">{label}</span>
-      <span class="when-open">Ver menos</span>
-    </summary>
-    {children}
-  </details>
-);
+/** How many items a list shows, from ?ver=N: a multiple of 5, at least 5. */
+export function pageSize(ver: string | undefined): number {
+  const n = Math.floor(Number(ver) / PAGE) * PAGE;
+  return Number.isFinite(n) && n >= PAGE ? Math.min(n, 2000) : PAGE;
+}
+
+/**
+ * The buttons under a list. list: the id of the <ul>. href: this page's
+ * address without ver. shown: how many it shows; remaining: how many more
+ * there are (at least; only whether it's 0 and up to 5 matters).
+ */
+export const Paging: FC<{ list: string; href: string; shown: number; remaining: number }> = ({ list, href, shown, remaining }) => {
+  const at = (n: number) => `${href}${href.includes("?") ? "&" : "?"}ver=${n}#${list}`;
+  return (
+    <div class="paging" data-paging={list} data-step={String(PAGE)}>
+      <a class="btn secondary" href={at(shown + PAGE)} data-more hidden={remaining <= 0}>
+        Ver {Math.min(PAGE, Math.max(remaining, 1))} más
+      </a>
+      <a class="link-button" href={at(PAGE)} data-less hidden={shown <= PAGE}>
+        Ver menos
+      </a>
+    </div>
+  );
+};
 
 /** Admins see the Deptos tab and the admin home; their role, not whether recording is paused right now. */
 export const administers = (v: { role: Viewer["role"] }) => canRecord(v.role, false);

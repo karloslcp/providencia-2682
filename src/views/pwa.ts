@@ -119,6 +119,56 @@ export const PWA_JS = `
     navigator.serviceWorker.register("/sw.js").catch(function () {});
   }
 
+  // "Ver 5 más" / "Ver menos" under long lists (Paging in components.tsx), in place instead of reloading.
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest && event.target.closest("[data-paging] a[href]");
+    if (!link || !window.fetch || !window.DOMParser) return;
+    var box = link.closest("[data-paging]");
+    var list = document.getElementById(box.getAttribute("data-paging"));
+    if (!list) return;
+    var step = Number(box.getAttribute("data-step")) || 5;
+    var more = box.querySelector("[data-more]");
+    var less = box.querySelector("[data-less]");
+    var address = function (href) { return href.split("#")[0]; };
+    event.preventDefault();
+
+    if (link === less) {
+      // Back to the first few, right away: the others are dropped and fetched again if asked.
+      var dropped = 0;
+      while (list.children.length > step) { list.removeChild(list.lastElementChild); dropped++; }
+      var left = dropped + (more.hidden ? 0 : step);
+      more.href = more.href.replace(/([?&]ver=)\d+/, "$1" + step * 2);
+      more.textContent = "Ver " + Math.min(step, left) + " más";
+      more.hidden = left === 0;
+      less.hidden = true;
+      history.replaceState(null, "", address(less.href));
+      if (list.getBoundingClientRect().top < 0) list.scrollIntoView({ block: "start" });
+      return;
+    }
+
+    var asked = link.href;
+    more.setAttribute("aria-busy", "true");
+    fetch(asked, { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var fresh = doc.getElementById(list.id);
+        var freshBox = doc.querySelector('[data-paging="' + list.id + '"]');
+        if (!fresh || !freshBox) throw new Error("lista");
+        // The page with ?ver=N has the same first items: add only the new ones to the end of this list.
+        var items = Array.prototype.slice.call(fresh.children, list.children.length);
+        items.forEach(function (li) { list.appendChild(document.importNode(li, true)); });
+        var nextMore = freshBox.querySelector("[data-more]");
+        more.href = nextMore.getAttribute("href");
+        more.textContent = nextMore.textContent;
+        more.hidden = nextMore.hasAttribute("hidden");
+        less.hidden = false;
+        more.removeAttribute("aria-busy");
+        history.replaceState(null, "", address(asked));
+      })
+      .catch(function () { location.href = asked; });
+  });
+
   var avisos = document.getElementById("avisos");
   var invite = document.getElementById("avisos-invitacion");
   if (avisos || invite) setupAvisos(avisos, invite);

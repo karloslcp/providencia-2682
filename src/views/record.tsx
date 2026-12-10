@@ -6,7 +6,7 @@ import type { PublicData } from "../db/public";
 import type { FormOptions, RecentRecord } from "../db/records";
 import type { Viewer } from "../db/session";
 import { Flash } from "./app";
-import { FIRST_FEW, Icon, Layout, MoreItems, StatusPill, statusDetail, type IconName } from "./components";
+import { Icon, Layout, PAGE, Paging, StatusPill, statusDetail, type IconName } from "./components";
 import { dayLong, dayShortYear } from "./format";
 import type { PaymentPreview } from "./model";
 import { BillsSection, stateText, type DueBill } from "./recurring";
@@ -67,7 +67,7 @@ const MoreOptions: FC<{ viewer: Viewer }> = ({ viewer }) => {
 
 /** "Últimos registros" on the admin home: payments and expenses, newest first. */
 const RecentList: FC<{ items: RecentRecord[] }> = ({ items }) => (
-  <ul class="list">
+  <ul class="list" id="recientes-lista">
     {items.map((x) => (
       <li class="expense">
         <div class="row">
@@ -90,12 +90,14 @@ export const InicioPage: FC<{
   viewer: Viewer;
   notice: TermEndNotice | null;
   recent: RecentRecord[];
+  /** How many of the recent records to show (recent has up to 5 more, to know if there are). */
+  ver?: number;
   due: DueBill[];
   todayIso: IsoDate;
   canRecord: boolean;
   ok?: string;
   error?: string;
-}> = ({ data, viewer, notice, recent, due, todayIso, canRecord, ok, error }) => {
+}> = ({ data, viewer, notice, recent, ver = PAGE, due, todayIso, canRecord, ok, error }) => {
   return (
     <Layout title="Administración" tab="inicio" buildingName={data.buildingName} term={data.term} viewer={viewer}>
       <main>
@@ -138,12 +140,8 @@ export const InicioPage: FC<{
             </p>
           ) : (
             <>
-              <RecentList items={recent.slice(0, FIRST_FEW)} />
-              {recent.length > FIRST_FEW && (
-                <MoreItems label={`Ver ${recent.length - FIRST_FEW} registros más`}>
-                  <RecentList items={recent.slice(FIRST_FEW)} />
-                </MoreItems>
-              )}
+              <RecentList items={recent.slice(0, ver)} />
+              <Paging list="recientes-lista" href="/app/inicio" shown={ver} remaining={recent.length - ver} />
             </>
           )}
         </section>
